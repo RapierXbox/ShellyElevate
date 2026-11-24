@@ -21,13 +21,15 @@ the official zip only has to pass shelly's signature check. any genuine firmware
 works. pull it from the device before it updates, or from shelly's ota cdn. our payload never
 ships a forged signature, it only wins the race after the real zip has already been verified
 
-wifi join is not done here. use tools/install-privapp (gen1) or tools/uart-setup first if adb
+joining a wifi network is not done here. this tool only enables adb over wifi, the display must
+already be on a network. use tools/install-privapp (gen1) or tools/uart-setup first if adb
 is not reachable over the network yet
 
 requires: adb on PATH, python 3.8+ (standard library only)
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -197,17 +199,32 @@ UPDATER_SCRIPT = r'''#!/system/bin/sh
 
   # make ShellyElevate the device owner by cloning the stock owner files and swapping the identity
   # cloning keeps the exact on disk format of this firmware version, safer than hand writing xml
-  for f in /data/system/device_owner_2.xml /data/system/device_admins.xml; do
+  owner_set=0
+  # device_owner_2.xml holds the owner, the admin record lives in device_admins.xml on some builds and
+  # device_policies.xml on others. touch whichever actually names stargate so the two stay consistent
+  for f in /data/system/device_owner_2.xml /data/system/device_admins.xml /data/system/device_policies.xml /data/system/users/0/device_policies.xml; do
     [ -f "$f" ] || continue
+    grep -q "STOCKPKG" "$f" || continue
     chattr -i "$f" 2>/dev/null
-    # the component attribute first (cloud.shelly.stargate/<class>), then the bare package
+    cp "$f" "$f.sebak"
+    # the component first (STOCKPKG/<class> in component= and name=) then the bare package in package=
     sed -i "s#STOCKPKG/[A-Za-z0-9_.]*#$ADMIN#g" "$f"
     sed -i "s#STOCKPKG#$PKG#g" "$f"
+    if grep -q "STOCKPKG" "$f"; then
+      # format did not match what we expected so restore the original rather than leave it half patched
+      echo "warn: $f still names STOCKPKG, rolled back"
+      cp "$f.sebak" "$f"
+    else
+      owner_set=1
+      echo "patched $f"
+    fi
+    rm -f "$f.sebak"
     chown system:system "$f"
     chmod 0600 "$f"
+    restorecon "$f" 2>/dev/null || true
     chattr +i "$f" 2>/dev/null
-    echo "patched $f"
   done
+  echo "device owner files patched: $owner_set"
 
   settings put global development_settings_enabled 1
   settings put global adb_enabled 1
@@ -220,16 +237,68 @@ true
 '''
 
 
-def read_installed_build_id(adb):
-    """the payload manifest must match the installed version exactly or the updater says INCOMPATIBLE"""
+def read_zip_manifest(path):
+    # the manifest.json inside a firmware zip as a raw string or None
+    try:
+        with zipfile.ZipFile(path) as z:
+            for name in ("manifest.json", "META-INF/manifest.json"):
+                if name in z.namelist():
+                    return z.read(name).decode("utf-8", "replace").strip()
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return None
+
+
+def installed_version(adb):
     out = adb.sh("dumpsys package %s | grep versionName" % STOCK)
     m = re.search(r"versionName=(\S+)", out)
     return m.group(1) if m else None
 
 
-def build_payload(apk, build_id, out_zip):
-    manifest = '{"name":"WallDisplayV2","version":"%s","build_id":"%s"}' % (
-        build_id.split("-")[0] if build_id else "0.0.0", build_id or "")
+def detect_build_id(adb):
+    # a shelly build_id looks like 20260512-133707/2.6.0-0c778f4b. prefer a prop that carries that shape
+    for prop in ("ro.build.display.id", "ro.build.version.incremental", "ro.build.id"):
+        v = adb.getprop(prop)
+        if v and "/" in v:
+            return v
+    return adb.getprop("ro.build.version.incremental") or None
+
+
+def stock_update_route_ready(adb):
+    # the route needs stargate installed and enabled. a hidden or disabled stargate cannot verify the zip (#85)
+    if ("package:%s" % STOCK) not in adb.sh("pm list packages %s" % STOCK):
+        return False
+    if ("package:%s" % STOCK) in adb.sh("pm list packages -d %s" % STOCK):
+        return False
+    return True
+
+
+def resolve_manifest(adb, official_zip, build_id_override, version_override):
+    # the payload manifest must match the installed firmware exactly or the updater says UPDATE_INCOMPATIBLE
+    inst_ver = installed_version(adb)
+    log("installed stock version: %s" % (inst_ver or "unknown"))
+    if version_override and build_id_override:
+        return '{"version":"%s","build_id":"%s"}' % (version_override, build_id_override), "command line"
+    official = read_zip_manifest(official_zip)
+    if official:
+        try:
+            m = json.loads(official)
+        except ValueError:
+            m = None
+        # the official zip is a genuine manifest, if it is for the installed version it is the exact format
+        if m and inst_ver and str(m.get("version")) == str(inst_ver):
+            return official, "official zip, version %s matches installed" % inst_ver
+    ver = version_override or inst_ver or "0.0.0"
+    bid = build_id_override or detect_build_id(adb) or ""
+    warn("could not confirm the payload manifest. it must match the installed firmware or the updater "
+         "reports UPDATE_INCOMPATIBLE. read the exact values with `adb shell getprop ro.build.display.id` "
+         "and `adb shell dumpsys package %s | grep versionName`, or unzip the installed firmware manifest, "
+         "then pass --version and --build-id" % STOCK)
+    return '{"version":"%s","build_id":"%s"}' % (ver, bid), "best effort detection"
+
+
+def build_payload(manifest, out_zip):
+    # manifest is the exact json string the updater compares against the installed firmware
     script = (UPDATER_SCRIPT
               .replace("TMPDIR", TMP)
               .replace("PKGNAME", PKG)
@@ -254,20 +323,23 @@ done
 '''
 
 
-def install_gen2(adb, apk, official_zip, set_device_owner):
+def install_gen2(adb, apk, official_zip, set_device_owner, version_override, build_id_override):
     if not official_zip:
         die("gen2 needs a genuine signed firmware zip. pass --official-zip <fw.zip> "
             "(any real shelly firmware for this model, used only to pass signature verification)")
     if not os.path.isfile(official_zip):
         die("official zip not found: " + official_zip)
+    if not stock_update_route_ready(adb):
+        die("stargate (%s) must be installed and enabled for the update root route. "
+            "if it is hidden run: adb shell pm unhide %s" % (STOCK, STOCK))
     sdk = int(adb.getprop("ro.build.version.sdk") or "0")
-    build_id = read_installed_build_id(adb)
-    log("installed stock version: %s" % (build_id or "unknown"))
+    manifest, source = resolve_manifest(adb, official_zip, build_id_override, version_override)
+    log("payload manifest (%s): %s" % (source, manifest))
 
     work = tempfile.mkdtemp(prefix="se-gen2-")
     payload = os.path.join(work, "payload.zip")
     watcher = os.path.join(work, "watcher.sh")
-    build_payload(apk, build_id, payload)
+    build_payload(manifest, payload)
     with open(watcher, "w", newline="\n") as f:
         f.write(WATCHER.replace("TMPDIR", TMP).replace("\r\n", "\n").replace("\r", "\n"))
 
@@ -281,8 +353,13 @@ def install_gen2(adb, apk, official_zip, set_device_owner):
 
     log("arming the watcher and triggering the update check")
     adb.sh("logcat -c -b all")
+    # stargate must be in front to answer the signature check broadcast so send it home first (#85)
+    # in kiosk lock task this is refused with code 101 which is harmless, the post reboot window is reliable
+    adb.sh("am start -a android.intent.action.MAIN -c android.intent.category.HOME")
     # the watcher must be started exactly like this or it dies when the adb shell exits (see #85)
     adb.sh("/system/bin/sh -c '%s/watcher.sh >%s/watcher.out 2>&1 &'" % (TMP, TMP))
+    # let the watcher attach to logcat before the verification line can appear
+    time.sleep(2)
     adb.sh("setprop cloud.shelly.update_arrived %s/official.zip" % TMP)
 
     log("waiting for the swap (up to %ds)" % SWAP_TIMEOUT)
@@ -346,6 +423,9 @@ def main():
     ap.add_argument("--official-zip", help="gen2: a genuine signed shelly firmware zip")
     ap.add_argument("--serial", help="adb serial if several devices are attached")
     ap.add_argument("--no-device-owner", action="store_true", help="gen2: skip the device owner step")
+    ap.add_argument("--version", help="gen2: installed firmware version for the payload manifest, auto by default")
+    ap.add_argument("--build-id", dest="build_id",
+                    help="gen2: installed firmware build_id for the payload manifest, must match exactly")
     args = ap.parse_args()
 
     if not os.path.isfile(args.apk):
@@ -367,7 +447,7 @@ def main():
     if method == "gen1":
         install_gen1(adb, args.apk, sdk)
     else:
-        install_gen2(adb, args.apk, args.official_zip, not args.no_device_owner)
+        install_gen2(adb, args.apk, args.official_zip, not args.no_device_owner, args.version, args.build_id)
 
     ip = ""
     m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)", adb.sh("ip -4 addr show wlan0"))

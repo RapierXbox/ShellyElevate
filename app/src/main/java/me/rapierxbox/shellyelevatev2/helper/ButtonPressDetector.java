@@ -20,7 +20,7 @@ public class ButtonPressDetector {
     private long pressDownTimeMs = 0;
     private int clickCount = 0;
     private boolean holdActive = false;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Scheduler scheduler;
     private Runnable multiClickTimeoutRunnable = null;
     private Runnable holdStartRunnable = null;
     private Runnable holdTickRunnable = null;
@@ -38,6 +38,21 @@ public class ButtonPressDetector {
         long intervalMs();
     }
 
+    // the delay and clock seam so the press logic can run under a plain junit harness with no looper
+    interface Scheduler {
+        long now();
+        void postDelayed(Runnable r, long delayMs);
+        void removeCallbacks(Runnable r);
+    }
+
+    // production scheduler backed by the main looper and the wall clock
+    private static final class HandlerScheduler implements Scheduler {
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        @Override public long now() { return System.currentTimeMillis(); }
+        @Override public void postDelayed(Runnable r, long delayMs) { handler.postDelayed(r, delayMs); }
+        @Override public void removeCallbacks(Runnable r) { handler.removeCallbacks(r); }
+    }
+
     private static final HoldConfig DISABLED = new HoldConfig() {
         @Override public boolean enabled() { return false; }
         @Override public long intervalMs() { return 0; }
@@ -48,24 +63,30 @@ public class ButtonPressDetector {
     }
 
     public ButtonPressDetector(int buttonId, Callback callback, HoldConfig holdConfig) {
+        this(buttonId, callback, holdConfig, new HandlerScheduler());
+    }
+
+    // package private so tests can drive a fake scheduler with virtual time
+    ButtonPressDetector(int buttonId, Callback callback, HoldConfig holdConfig, Scheduler scheduler) {
         this.buttonId = buttonId;
         this.callback = callback;
         this.holdConfig = holdConfig != null ? holdConfig : DISABLED;
+        this.scheduler = scheduler;
     }
 
     public void onPressDown() {
         // suspend any pending multi click decision while a new press is held
         if (multiClickTimeoutRunnable != null) {
-            handler.removeCallbacks(multiClickTimeoutRunnable);
+            scheduler.removeCallbacks(multiClickTimeoutRunnable);
         }
-        pressDownTimeMs = System.currentTimeMillis();
+        pressDownTimeMs = scheduler.now();
         clickCount++;
 
         // arm the hold stream only on the first press of a sequence so a held second click never starts it
         cancelHoldStart();
         if (clickCount == 1 && holdConfig.enabled()) {
             holdStartRunnable = this::startHold;
-            handler.postDelayed(holdStartRunnable, LONG_PRESS_MIN_MS);
+            scheduler.postDelayed(holdStartRunnable, LONG_PRESS_MIN_MS);
         }
     }
 
@@ -84,7 +105,7 @@ public class ButtonPressDetector {
 
         if (pressDownTimeMs == 0) return false;
 
-        long pressDurationMs = System.currentTimeMillis() - pressDownTimeMs;
+        long pressDurationMs = scheduler.now() - pressDownTimeMs;
         pressDownTimeMs = 0;
 
         // long press fires immediately on release short presses defer to the
@@ -111,7 +132,7 @@ public class ButtonPressDetector {
             fireHold();
             scheduleHoldTick();
         };
-        handler.postDelayed(holdTickRunnable, interval);
+        scheduler.postDelayed(holdTickRunnable, interval);
     }
 
     private void fireHold() {
@@ -120,21 +141,21 @@ public class ButtonPressDetector {
 
     private void cancelHoldStart() {
         if (holdStartRunnable != null) {
-            handler.removeCallbacks(holdStartRunnable);
+            scheduler.removeCallbacks(holdStartRunnable);
             holdStartRunnable = null;
         }
     }
 
     private void cancelHoldTick() {
         if (holdTickRunnable != null) {
-            handler.removeCallbacks(holdTickRunnable);
+            scheduler.removeCallbacks(holdTickRunnable);
             holdTickRunnable = null;
         }
     }
 
     private void scheduleMultiClickTimeout() {
         if (multiClickTimeoutRunnable != null) {
-            handler.removeCallbacks(multiClickTimeoutRunnable);
+            scheduler.removeCallbacks(multiClickTimeoutRunnable);
         }
 
         multiClickTimeoutRunnable = () -> {
@@ -149,13 +170,13 @@ public class ButtonPressDetector {
             fireCallback(finalPressType);
         };
 
-        handler.postDelayed(multiClickTimeoutRunnable, MULTI_CLICK_TIMEOUT_MS);
+        scheduler.postDelayed(multiClickTimeoutRunnable, MULTI_CLICK_TIMEOUT_MS);
     }
 
     private void fireCallback(String pressType) {
         clickCount = 0;
         if (multiClickTimeoutRunnable != null) {
-            handler.removeCallbacks(multiClickTimeoutRunnable);
+            scheduler.removeCallbacks(multiClickTimeoutRunnable);
             multiClickTimeoutRunnable = null;
         }
         if (callback != null) {
