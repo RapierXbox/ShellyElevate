@@ -196,4 +196,10 @@ public class ShellyElevateJavascriptInterface {
     public void onButtonPressed(int i) {
         triggerEvent("onButtonPressed", i);
     }
+
+    // the press type rides along as a second argument so a page can tell hold and hold_release apart
+    // handlers that only take the button id keep working
+    public void onButtonPressed(int i, String pressType) {
+        triggerEvent("onButtonPressed", i, pressType);
+    }
 }

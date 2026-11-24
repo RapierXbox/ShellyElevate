@@ -172,7 +172,79 @@ public class ButtonPressDetectorTest {
         d.onPressUp();
         clock.advance(500);
         // no hold events the second click is part of a multi click sequence not a fresh hold
-        assertFalse(events.contains(BUTTON_PRESS_TYPE_HOLD));
-        assertFalse(events.contains(BUTTON_PRESS_TYPE_HOLD_RELEASE));
+        // it ends as the plain long press it was before hold repeat existed
+        assertEquals(List.of(BUTTON_PRESS_TYPE_LONG), events);
+    }
+
+    @Test
+    public void releaseJustBeforeThresholdIsShortNotHold() {
+        ButtonPressDetector d = detector(new HoldOn(500));
+        d.onPressDown();
+        clock.advance(999);
+        assertFalse(d.onPressUp());
+        clock.advance(2000);
+        assertEquals(List.of(BUTTON_PRESS_TYPE_SHORT), events);
+    }
+
+    @Test
+    public void noHoldTicksAfterRelease() {
+        ButtonPressDetector d = detector(new HoldOn(500));
+        d.onPressDown();
+        clock.advance(1600);
+        assertTrue(d.onPressUp());
+        int count = events.size();
+        clock.advance(5000);
+        assertEquals(count, events.size());
+        assertEquals(BUTTON_PRESS_TYPE_HOLD_RELEASE, events.get(count - 1));
+    }
+
+    @Test
+    public void shortPressAfterHoldStartsClean() {
+        ButtonPressDetector d = detector(new HoldOn(500));
+        d.onPressDown();
+        clock.advance(1200);
+        assertTrue(d.onPressUp());
+        events.clear();
+        clock.advance(50);
+        d.onPressDown();
+        clock.advance(100);
+        assertFalse(d.onPressUp());
+        clock.advance(400);
+        // the hold must not leak a click into the next sequence
+        assertEquals(List.of(BUTTON_PRESS_TYPE_SHORT), events);
+    }
+
+    @Test
+    public void tinyIntervalIsFloored() {
+        ButtonPressDetector d = detector(new HoldOn(1));
+        d.onPressDown();
+        clock.advance(1000);
+        assertEquals(1, events.size());
+        // one second of ticks at the 100ms floor not at 1ms
+        clock.advance(1000);
+        assertEquals(11, events.size());
+        d.onPressUp();
+    }
+
+    @Test
+    public void nullHoldConfigKeepsLongPress() {
+        // the power button passes no hold config so its long press still reaches the reboot
+        ButtonPressDetector d = new ButtonPressDetector(140, (id, type) -> events.add(type), null, clock);
+        d.onPressDown();
+        clock.advance(3000);
+        assertFalse(d.onPressUp());
+        assertEquals(List.of(BUTTON_PRESS_TYPE_LONG), events);
+    }
+
+    @Test
+    public void repeatedDownWhileHoldingKeepsOneStream() {
+        // a lost up edge shows as a second down. the stream must go on and still end in one release
+        ButtonPressDetector d = detector(new HoldOn(500));
+        d.onPressDown();
+        clock.advance(1000);
+        d.onPressDown();
+        clock.advance(500);
+        assertTrue(d.onPressUp());
+        assertEquals(List.of(BUTTON_PRESS_TYPE_HOLD, BUTTON_PRESS_TYPE_HOLD, BUTTON_PRESS_TYPE_HOLD_RELEASE), events);
     }
 }

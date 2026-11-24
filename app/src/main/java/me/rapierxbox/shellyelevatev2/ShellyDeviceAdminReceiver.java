@@ -7,8 +7,8 @@ import android.util.Log;
 
 // device admin component so ShellyElevate can be made device owner on gen2 displays
 // the installer writes /data/system/device_owner_2.xml naming this receiver and chattr +i protects it
-// from the stargate.rc boot copy. as device owner ShellyElevate holds the HOME role and lock task that
-// the stock launcher used to keep so it survives a reboot without being pushed to the background (#85)
+// from the stargate.rc boot copy. that takes the owner role away from the stock launcher (#85)
+// being owner alone moves neither the HOME role nor lock task. nothing in the app calls the policy api yet
 public class ShellyDeviceAdminReceiver extends DeviceAdminReceiver {
     private static final String TAG = "ShellyDeviceAdmin";
 

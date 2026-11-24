@@ -163,7 +163,7 @@ public class ButtonHandler {
             ApiEvents.button(buttonId, pressType);
         });
         if (mShellyElevateJavascriptInterface != null) {
-            mShellyElevateJavascriptInterface.onButtonPressed(buttonId);
+            mShellyElevateJavascriptInterface.onButtonPressed(buttonId, pressType);
         }
 
         if (buttonId == POWER_BUTTON_ID && BUTTON_PRESS_TYPE_LONG.equals(pressType)) {

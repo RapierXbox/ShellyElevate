@@ -17,7 +17,7 @@ public final class ApiEvents {
 
     private ApiEvents() {}
 
-    // press types are the mqtt names short long double triple
+    // press types are the mqtt names short long double triple hold hold_release
     public static void button(int buttonId, String pressType) {
         if (!ApiHub.hasController()) return;
         try {

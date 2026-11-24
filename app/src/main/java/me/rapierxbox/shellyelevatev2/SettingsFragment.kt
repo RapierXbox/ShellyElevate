@@ -570,6 +570,7 @@ class SettingsFragment : Fragment() {
                 +SliderPref(b.buttonHoldRepeatInterval, SP_BUTTON_HOLD_REPEAT_INTERVAL, 500,
                     b.buttonHoldRepeatIntervalValue, { "$it ms" })
             }
+            row(SP_BUTTON_HOLD_REPEAT_ENABLED, b.buttonHoldRepeat)
             row(SP_BUTTON_HOLD_REPEAT_INTERVAL, b.buttonHoldRepeatIntervalLayout)
         }
 

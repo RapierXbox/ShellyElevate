@@ -158,7 +158,7 @@
             android:enabled="true"
             android:exported="false" />
 
-        <!-- device owner on gen2 displays. the install tool writes device_owner_2.xml naming this receiver -->
+        <!-- device owner on gen2 displays. tools/install.py writes device_owner_2.xml naming this receiver -->
         <receiver
             android:name=".ShellyDeviceAdminReceiver"
             android:description="@string/device_admin_description"

@@ -2,6 +2,7 @@ package me.rapierxbox.shellyelevatev2.helper;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import me.rapierxbox.shellyelevatev2.Constants;
 
@@ -45,10 +46,10 @@ public class ButtonPressDetector {
         void removeCallbacks(Runnable r);
     }
 
-    // production scheduler backed by the main looper and the wall clock
+    // production scheduler backed by the main looper. monotonic so a time sync mid press cannot bend the duration
     private static final class HandlerScheduler implements Scheduler {
         private final Handler handler = new Handler(Looper.getMainLooper());
-        @Override public long now() { return System.currentTimeMillis(); }
+        @Override public long now() { return SystemClock.elapsedRealtime(); }
         @Override public void postDelayed(Runnable r, long delayMs) { handler.postDelayed(r, delayMs); }
         @Override public void removeCallbacks(Runnable r) { handler.removeCallbacks(r); }
     }
