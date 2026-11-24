@@ -192,6 +192,14 @@ public final class SettingsRegistry {
                     .visibleIf(eq(Constants.SP_BUTTON_RELAY_ENABLED, true))
                     .requires(BUTTONS, i + 1).requires(RELAYS, 1));
         }
+        add(m, bool(Constants.SP_BUTTON_HOLD_REPEAT_ENABLED, false, CATEGORY_INPUTS, "Buttons repeat while held")
+                .description("A held button fires a stream of hold events instead of one long press")
+                .requires(BUTTONS, 1));
+        add(m, integer(Constants.SP_BUTTON_HOLD_REPEAT_INTERVAL, 500, CATEGORY_INPUTS, "Hold repeat interval")
+                .range(100, 2000)
+                .description("Milliseconds between hold events while a button is held")
+                .visibleIf(eq(Constants.SP_BUTTON_HOLD_REPEAT_ENABLED, true))
+                .requires(BUTTONS, 1));
         for (int i = 0; i < MAX_INPUTS; i++) {
             String n = String.valueOf(i + 1);
             String modeKey = format(Constants.SP_SW_INPUT_MODE_FORMAT, i);

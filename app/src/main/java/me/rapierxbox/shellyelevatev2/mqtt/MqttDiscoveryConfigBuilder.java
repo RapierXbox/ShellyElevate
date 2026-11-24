@@ -421,7 +421,9 @@ class MqttDiscoveryConfigBuilder {
                 .put(BUTTON_PRESS_TYPE_SHORT)
                 .put(BUTTON_PRESS_TYPE_LONG)
                 .put(BUTTON_PRESS_TYPE_DOUBLE)
-                .put(BUTTON_PRESS_TYPE_TRIPLE));
+                .put(BUTTON_PRESS_TYPE_TRIPLE)
+                .put(BUTTON_PRESS_TYPE_HOLD)
+                .put(BUTTON_PRESS_TYPE_HOLD_RELEASE));
         return e;
     }
 

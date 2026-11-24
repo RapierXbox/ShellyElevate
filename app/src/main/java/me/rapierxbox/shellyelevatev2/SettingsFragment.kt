@@ -562,6 +562,15 @@ class SettingsFragment : Fragment() {
             // the mapping block shows with its first row since every row needs the switch on
             row(String.format(Locale.US, SP_BUTTON_RELAY_MAP_FORMAT, 0), b.buttonRelayMappingLayout)
             buttonLayouts.forEachIndexed { i, layout -> row(String.format(Locale.US, SP_BUTTON_RELAY_MAP_FORMAT, i), layout) }
+
+            // hold repeat applies to the capacitive buttons (not the power button which keeps its reboot)
+            if (device.buttons > 0) {
+                +SwitchPref(b.buttonHoldRepeat, SP_BUTTON_HOLD_REPEAT_ENABLED, false)
+                parent(b.buttonHoldRepeat)
+                +SliderPref(b.buttonHoldRepeatInterval, SP_BUTTON_HOLD_REPEAT_INTERVAL, 500,
+                    b.buttonHoldRepeatIntervalValue, { "$it ms" })
+            }
+            row(SP_BUTTON_HOLD_REPEAT_INTERVAL, b.buttonHoldRepeatIntervalLayout)
         }
 
         if (hasButtonRelayCapability) setupButtonRelaySpinners(b, device.buttons, device.relays)

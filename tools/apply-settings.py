@@ -62,6 +62,8 @@ SETTINGS = [
     ("switchOnSwipe", bool, True, "swipe toggles the relay"),
     ("publishSwipeEvents", bool, True, "publish multi finger swipes over mqtt"),
     ("powerButtonAutoReboot", bool, True, "long press on the power button reboots"),
+    ("buttonHoldRepeat", bool, False, "a held button fires repeated hold events instead of one long press"),
+    ("buttonHoldRepeatInterval", int, 500, "ms between hold events while a button is held (100..2000)"),
     ("buttonRelayEnabled", bool, False, "hardware buttons toggle relays"),
     ("buttonRelayMapN", int, -1, "relay toggled by button N, -1 none"),
     ("swInputModeN", int, 1, "sw input N: 0 detached, 1 button, 2 switch edge, 3 switch follow"),

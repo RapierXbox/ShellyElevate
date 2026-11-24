@@ -2,6 +2,8 @@ package me.rapierxbox.shellyelevatev2.helper;
 
 import static me.rapierxbox.shellyelevatev2.Constants.BUTTON_PRESS_TYPE_LONG;
 import static me.rapierxbox.shellyelevatev2.Constants.SP_BUTTON_RELAY_ENABLED;
+import static me.rapierxbox.shellyelevatev2.Constants.SP_BUTTON_HOLD_REPEAT_ENABLED;
+import static me.rapierxbox.shellyelevatev2.Constants.SP_BUTTON_HOLD_REPEAT_INTERVAL;
 import static me.rapierxbox.shellyelevatev2.Constants.SP_BUTTON_RELAY_MAP_FORMAT;
 import static me.rapierxbox.shellyelevatev2.Constants.SP_POWER_BUTTON_AUTO_REBOOT;
 import static me.rapierxbox.shellyelevatev2.ShellyElevateApplication.mDeviceHelper;
@@ -65,7 +67,10 @@ public class ButtonHandler {
         pressDetectors = new ButtonPressDetector[slots];
         debounce = new EdgeDebounce(slots, DUPLICATE_WINDOW_MS);
         for (int slot = 0; slot < slots; slot++) {
-            pressDetectors[slot] = new ButtonPressDetector(buttonIdForSlot(slot), this::onPressTypeDetected);
+            int buttonId = buttonIdForSlot(slot);
+            // the power button keeps its long press for the reboot so hold repeat never applies to it
+            ButtonPressDetector.HoldConfig holdConfig = (buttonId == POWER_BUTTON_ID) ? null : liveHoldConfig();
+            pressDetectors[slot] = new ButtonPressDetector(buttonId, this::onPressTypeDetected, holdConfig);
         }
         Log.i(TAG, "ButtonHandler ready: buttons=" + device.buttons + " powerButton=" + device.hasPowerButton);
     }
@@ -142,9 +147,10 @@ public class ButtonHandler {
             if (down) {
                 pressDetectors[slot].onPressDown();
             } else {
-                // relay first then the detector the order MainActivity used
-                if (buttonId != POWER_BUTTON_ID) toggleMappedRelay(buttonId);
-                pressDetectors[slot].onPressUp();
+                // let the detector decide first so a hold release can suppress the relay toggle
+                // otherwise a dim-while-held would also flip the mapped relay on let go
+                boolean wasHold = pressDetectors[slot].onPressUp();
+                if (buttonId != POWER_BUTTON_ID && !wasHold) toggleMappedRelay(buttonId);
             }
         });
     }
@@ -180,6 +186,18 @@ public class ButtonHandler {
             if (deviceHelper == null) return;
             deviceHelper.setRelay(relayIndex, !deviceHelper.getRelay(relayIndex));
         });
+    }
+
+    // reads the prefs on every press so the switch and the interval take effect without a restart
+    private ButtonPressDetector.HoldConfig liveHoldConfig() {
+        return new ButtonPressDetector.HoldConfig() {
+            @Override public boolean enabled() {
+                return mSharedPreferences != null && mSharedPreferences.getBoolean(SP_BUTTON_HOLD_REPEAT_ENABLED, false);
+            }
+            @Override public long intervalMs() {
+                return mSharedPreferences != null ? mSharedPreferences.getInt(SP_BUTTON_HOLD_REPEAT_INTERVAL, 500) : 500;
+            }
+        };
     }
 
     private int buttonIdForSlot(int slot) {

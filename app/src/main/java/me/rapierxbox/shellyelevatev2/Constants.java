@@ -33,6 +33,8 @@ public final class Constants {
     public static final String SP_POWER_BUTTON_AUTO_REBOOT = "powerButtonAutoReboot";
     public static final String SP_BUTTON_RELAY_ENABLED = "buttonRelayEnabled";
     public static final String SP_BUTTON_RELAY_MAP_FORMAT = "buttonRelayMap%d";
+    public static final String SP_BUTTON_HOLD_REPEAT_ENABLED = "buttonHoldRepeat";
+    public static final String SP_BUTTON_HOLD_REPEAT_INTERVAL = "buttonHoldRepeatInterval";
     // sw terminal input behavior mirroring the stock firmware input type setting
     public static final String SP_SW_INPUT_MODE_FORMAT = "swInputMode%d";
     public static final String SP_SW_INPUT_RELAY_MAP_FORMAT = "swInputRelayMap%d";
@@ -240,6 +242,9 @@ public final class Constants {
     public static final String BUTTON_PRESS_TYPE_LONG = "long";
     public static final String BUTTON_PRESS_TYPE_DOUBLE = "double";
     public static final String BUTTON_PRESS_TYPE_TRIPLE = "triple";
+    // a hold fires repeatedly while a button is held and a hold_release once on let go
+    public static final String BUTTON_PRESS_TYPE_HOLD = "hold";
+    public static final String BUTTON_PRESS_TYPE_HOLD_RELEASE = "hold_release";
 
     // swipe event types
     public static final String SWIPE_EVENT_TYPE_SINGLE              = "swipe";

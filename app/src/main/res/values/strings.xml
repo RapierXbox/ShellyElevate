@@ -196,6 +196,9 @@
     <string name="mqtt_ha_discovery">Home Assistant auto-discovery</string>
     <string name="mqtt_retain_state">Retain published state</string>
     <string name="button_relay_mapping">Buttons switch relays</string>
+    <string name="button_hold_repeat">Buttons repeat while held</string>
+    <string name="button_hold_repeat_interval">Hold repeat interval</string>
+    <string name="device_admin_description">Lets ShellyElevate hold the launcher and lock task as device owner</string>
     <string name="button_relay_button_label">Button %1$d</string>
     <string name="button_relay_none">None</string>
     <string name="thermal_zone_none">None</string>

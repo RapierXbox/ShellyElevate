@@ -210,4 +210,50 @@
 
     </LinearLayout>
 
+    <!-- Hold repeat (#129): a held button fires repeated hold events for dim while held -->
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/buttonHoldRepeat"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="@string/button_hold_repeat"
+        android:textSize="18sp"
+        tools:ignore="UseSwitchCompatOrMaterialXml" />
+
+    <LinearLayout
+        android:id="@+id/buttonHoldRepeatIntervalLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="48dp"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_weight="1"
+            android:labelFor="@id/buttonHoldRepeatInterval"
+            android:text="@string/button_hold_repeat_interval"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/buttonHoldRepeatIntervalValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="8dp"
+            android:textSize="18sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/buttonHoldRepeatInterval"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="2"
+            android:valueFrom="100"
+            android:valueTo="2000"
+            android:stepSize="50" />
+
+    </LinearLayout>
+
 </LinearLayout>
