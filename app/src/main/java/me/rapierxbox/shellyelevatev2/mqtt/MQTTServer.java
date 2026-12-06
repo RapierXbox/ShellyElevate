@@ -46,6 +46,7 @@ import me.rapierxbox.shellyelevatev2.api.ApiInfo;
 import me.rapierxbox.shellyelevatev2.api.StateReader;
 import me.rapierxbox.shellyelevatev2.BuildConfig;
 import me.rapierxbox.shellyelevatev2.DeviceModel;
+import me.rapierxbox.shellyelevatev2.helper.HoldEventGate;
 import me.rapierxbox.shellyelevatev2.helper.ThermalZoneReader;
 import me.rapierxbox.shellyelevatev2.stes.StesProtocolHandler;
 import me.rapierxbox.shellyelevatev2.voice.VoiceEngine;
@@ -67,6 +68,7 @@ public class MQTTServer {
     private final MqttConnectionOptions mMqttConnectionsOptions = new MqttConnectionOptions();
     // single thread so connects and publishes never interleave
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+    private final HoldEventGate holdGate = new HoldEventGate();
     private final AtomicBoolean connecting = new AtomicBoolean(false);
 
     // written on the scheduler thread but read from sensor and ui threads
@@ -796,7 +798,12 @@ public class MQTTServer {
 
         // retained (when enabled) so the last-press timestamp sensor survives a reconnect instead of going unknown;
         // the ha mqtt event entity already discards replayed retained messages on its own, so it won't refire
-        publishInternal(topic, json.toString(), 1, retain);
+        // a hold still queued behind a slow broker is dropped once a newer hold or the hold_release is queued
+        long ticket = holdGate.queued(number, pressType);
+        String payload = json.toString();
+        execute(() -> {
+            if (holdGate.shouldSend(number, pressType, ticket)) publishInternalSync(topic, payload, 1, retain);
+        });
     }
 
     public void publishVoiceState() {

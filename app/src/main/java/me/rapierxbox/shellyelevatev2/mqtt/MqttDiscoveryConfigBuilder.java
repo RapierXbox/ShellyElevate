@@ -110,14 +110,14 @@ class MqttDiscoveryConfigBuilder {
         if (device.hasPowerButton) {
             String topic = parseTopic(MQTT_TOPIC_POWER_BUTTON);
             String id = clientId + "_power_button";
-            add(components, id, buttonEvent("Power Button", topic));
+            add(components, id, buttonEvent("Power Button", topic, false));
             add(components, id + "_lastpress", buttonTimestamp("Power Button Last Press", topic));
         }
 
         for (int i = 0; i < device.buttons; i++) {
             String topic = parseTopic(MQTT_TOPIC_BUTTON_STATE) + "/" + i;
             String id = clientId + "_button_" + i;
-            add(components, id, buttonEvent("Button " + i, topic));
+            add(components, id, buttonEvent("Button " + i, topic, true));
             add(components, id + "_lastpress", buttonTimestamp("Button " + i + " Last Press", topic));
         }
     }
@@ -147,7 +147,7 @@ class MqttDiscoveryConfigBuilder {
             int mode = prefs.getInt(String.format(Locale.US, SP_SW_INPUT_MODE_FORMAT, num), SW_INPUT_MODE_BUTTON);
             String eventTopic = parseTopic(MQTT_TOPIC_BUTTON_STATE) + "/" + (100 + num);
             put(components, mode == SW_INPUT_MODE_BUTTON, clientId + "_switch" + suffix + "_events",
-                    buttonEvent(name + " Events", eventTopic));
+                    buttonEvent(name + " Events", eventTopic, false));
         }
     }
 
@@ -413,17 +413,18 @@ class MqttDiscoveryConfigBuilder {
         return b;
     }
 
-    private static JSONObject buttonEvent(String name, String stateTopic) throws JSONException {
+    // only the capacitive buttons can hold. the power button and the wired inputs never send it
+    private static JSONObject buttonEvent(String name, String stateTopic, boolean withHold) throws JSONException {
         JSONObject e = component("event", name);
         e.put("state_topic", stateTopic);
         e.put("device_class", "button");
-        e.put("event_types", new JSONArray()
+        JSONArray types = new JSONArray()
                 .put(BUTTON_PRESS_TYPE_SHORT)
                 .put(BUTTON_PRESS_TYPE_LONG)
                 .put(BUTTON_PRESS_TYPE_DOUBLE)
-                .put(BUTTON_PRESS_TYPE_TRIPLE)
-                .put(BUTTON_PRESS_TYPE_HOLD)
-                .put(BUTTON_PRESS_TYPE_HOLD_RELEASE));
+                .put(BUTTON_PRESS_TYPE_TRIPLE);
+        if (withHold) types.put(BUTTON_PRESS_TYPE_HOLD).put(BUTTON_PRESS_TYPE_HOLD_RELEASE);
+        e.put("event_types", types);
         return e;
     }
 

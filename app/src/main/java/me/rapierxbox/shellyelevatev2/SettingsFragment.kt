@@ -568,9 +568,9 @@ class SettingsFragment : Fragment() {
                 +SwitchPref(b.buttonHoldRepeat, SP_BUTTON_HOLD_REPEAT_ENABLED, false)
                 parent(b.buttonHoldRepeat)
                 +SliderPref(b.buttonHoldRepeatInterval, SP_BUTTON_HOLD_REPEAT_INTERVAL, 500,
-                    b.buttonHoldRepeatIntervalValue, { "$it ms" })
+                    b.buttonHoldRepeatIntervalValue, { getString(R.string.milliseconds, it) })
             }
-            row(SP_BUTTON_HOLD_REPEAT_ENABLED, b.buttonHoldRepeat)
+            row(SP_BUTTON_HOLD_REPEAT_ENABLED, b.buttonHoldRepeat, b.buttonHoldRepeatHint)
             row(SP_BUTTON_HOLD_REPEAT_INTERVAL, b.buttonHoldRepeatIntervalLayout)
         }
 

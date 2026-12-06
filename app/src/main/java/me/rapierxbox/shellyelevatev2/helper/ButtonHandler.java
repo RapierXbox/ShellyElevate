@@ -58,6 +58,7 @@ public class ButtonHandler {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     // relay writes mqtt publishes and the reboot stay off the main thread. one thread keeps press and release ordered
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final HoldEventGate holdGate = new HoldEventGate();
 
     public ButtonHandler() {
         device = DeviceModel.getReportedDevice();
@@ -70,7 +71,8 @@ public class ButtonHandler {
             int buttonId = buttonIdForSlot(slot);
             // the power button keeps its long press for the reboot so hold repeat never applies to it
             ButtonPressDetector.HoldConfig holdConfig = (buttonId == POWER_BUTTON_ID) ? null : liveHoldConfig();
-            pressDetectors[slot] = new ButtonPressDetector(buttonId, this::onPressTypeDetected, holdConfig);
+            ButtonPressDetector.KeyState keyState = (buttonId == POWER_BUTTON_ID) ? null : liveKeyState(buttonId);
+            pressDetectors[slot] = new ButtonPressDetector(buttonId, this::onPressTypeDetected, holdConfig, keyState);
         }
         Log.i(TAG, "ButtonHandler ready: buttons=" + device.buttons + " powerButton=" + device.hasPowerButton);
     }
@@ -147,20 +149,28 @@ public class ButtonHandler {
             if (down) {
                 pressDetectors[slot].onPressDown();
             } else {
-                // let the detector decide first so a hold release can suppress the relay toggle
-                // otherwise a dim-while-held would also flip the mapped relay on let go
-                boolean wasHold = pressDetectors[slot].onPressUp();
-                if (buttonId != POWER_BUTTON_ID && !wasHold) toggleMappedRelay(buttonId);
+                if (releaseTogglesRelay(pressDetectors[slot], buttonId)) toggleMappedRelay(buttonId);
             }
         });
+    }
+
+    // let the detector decide first so a hold release can suppress the relay toggle
+    // otherwise a dim while held would also flip the mapped relay on let go
+    static boolean releaseTogglesRelay(ButtonPressDetector detector, int buttonId) {
+        boolean suppressed = detector.onPressUp();
+        return buttonId != POWER_BUTTON_ID && !suppressed;
     }
 
     private void onPressTypeDetected(int buttonId, String pressType) {
         Log.d(TAG, "button " + buttonId + " press type detected: " + pressType);
 
+        long ticket = holdGate.queued(buttonId, pressType);
         ioExecutor.execute(() -> {
-            if (mMQTTServer != null && mMQTTServer.shouldSend()) mMQTTServer.publishButton(buttonId, pressType);
+            // a hold that a newer one already replaced is skipped. hold_release is never dropped
+            if (!holdGate.shouldSend(buttonId, pressType, ticket)) return;
+            // websocket first. the mqtt publish has its own queue that drops stale holds too
             ApiEvents.button(buttonId, pressType);
+            if (mMQTTServer != null && mMQTTServer.shouldSend()) mMQTTServer.publishButton(buttonId, pressType);
         });
         if (mShellyElevateJavascriptInterface != null) {
             mShellyElevateJavascriptInterface.onButtonPressed(buttonId, pressType);
@@ -189,15 +199,29 @@ public class ButtonHandler {
     }
 
     // reads the prefs on every press so the switch and the interval take effect without a restart
+    // read loosely since an old json import can store a number as a float and this runs inside a hold tick
     private ButtonPressDetector.HoldConfig liveHoldConfig() {
         return new ButtonPressDetector.HoldConfig() {
             @Override public boolean enabled() {
-                return mSharedPreferences != null && mSharedPreferences.getBoolean(SP_BUTTON_HOLD_REPEAT_ENABLED, false);
+                return Boolean.TRUE.equals(pref(SP_BUTTON_HOLD_REPEAT_ENABLED));
             }
             @Override public long intervalMs() {
-                return mSharedPreferences != null ? mSharedPreferences.getInt(SP_BUTTON_HOLD_REPEAT_INTERVAL, 500) : 500;
+                Object v = pref(SP_BUTTON_HOLD_REPEAT_INTERVAL);
+                return v instanceof Number ? ((Number) v).longValue() : 500;
             }
         };
+    }
+
+    // reads the live key state off the input nodes so a hold can stop when its release edge was lost
+    // null on the activity only path or when the nodes are not readable which leaves the shorter blind cap
+    private ButtonPressDetector.KeyState liveKeyState(int buttonId) {
+        final String[] paths = device.getInputEventPaths();
+        final int linuxCode = LINUX_KEY_BUTTON_BASE + buttonId;
+        return () -> InputMonitor.isKeyDown(paths, linuxCode);
+    }
+
+    private static Object pref(String key) {
+        return mSharedPreferences != null ? mSharedPreferences.getAll().get(key) : null;
     }
 
     private int buttonIdForSlot(int slot) {

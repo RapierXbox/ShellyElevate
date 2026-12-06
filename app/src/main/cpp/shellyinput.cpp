@@ -274,6 +274,45 @@ Java_me_rapierxbox_shellyelevatev2_helper_InputMonitor_nativeStop(
     __android_log_print(ANDROID_LOG_INFO, TAG, "Monitor stopped");
 }
 
+static bool testBit(const unsigned long* bits, int bit) {
+    return (bits[bit / (8 * sizeof(long))] >> (bit % (8 * sizeof(long)))) & 1UL;
+}
+
+// live state of one key read with EVIOCGKEY so a hold can tell a lost release from a held button
+// 1 when a node that has the key reports it down 0 when every such node reports it up
+// -1 when no node with the key could be read
+extern "C" JNIEXPORT jint JNICALL
+Java_me_rapierxbox_shellyelevatev2_helper_InputMonitor_nativeKeyState(
+        JNIEnv* env, jclass /*clazz*/, jobjectArray paths, jint code) {
+    if (paths == nullptr || code < 0 || code > KEY_MAX) return -1;
+    constexpr size_t words = (KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long));
+    jint result = -1;
+    jsize len = env->GetArrayLength(paths);
+    for (jsize i = 0; i < len && result != 1; i++) {
+        auto jpath = (jstring)env->GetObjectArrayElement(paths, i);
+        if (jpath == nullptr) continue;
+        const char* path = env->GetStringUTFChars(jpath, nullptr);
+        if (path != nullptr) {
+            int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            if (fd >= 0) {
+                unsigned long caps[words];
+                unsigned long state[words];
+                memset(caps, 0, sizeof(caps));
+                memset(state, 0, sizeof(state));
+                // only a node that can emit the key may answer for it
+                if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(caps)), caps) >= 0 && testBit(caps, code)
+                    && ioctl(fd, EVIOCGKEY(sizeof(state)), state) >= 0) {
+                    result = testBit(state, code) ? 1 : 0;
+                }
+                close(fd);
+            }
+            env->ReleaseStringUTFChars(jpath, path);
+        }
+        env->DeleteLocalRef(jpath);
+    }
+    return result;
+}
+
 // probes one node and returns {status, minX, maxX, minY, maxY}
 // status 0 is a multitouch screen, 1 is some other device and a negative value is the open errno
 // so the java side can tell a missing permission from a node that is simply not a touchscreen

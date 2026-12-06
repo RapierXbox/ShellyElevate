@@ -1,0 +1,106 @@
+name: Archive WallDisplay firmware
+
+# Shelly's update server only serves the current stable firmware and drops older ones.
+# Once a week this grabs the current one for each model family and adds it to the
+# walldisplay-firmware release if it is not there yet, so the Shelly Elevate integration can
+# still install or pin it after Shelly moves on. Nothing is ever deleted.
+# Manual run: Actions tab, Run workflow.
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: walldisplay-firmware
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: walldisplay-firmware
+    steps:
+      - name: Add any new firmware
+        run: |
+          set -euo pipefail
+          base="https://github.com/$REPO/releases/download/$TAG"
+
+          # only a release without an index starts empty. any other failure stops the run so the index is never reset
+          assets=$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name') \
+            || { echo "cannot read the $TAG release"; exit 1; }
+          if grep -qx index.json <<<"$assets"; then
+            gh release download "$TAG" --repo "$REPO" -p index.json --clobber
+          else
+            printf '{"firmware":[]}\n' > index.json
+          fi
+          if grep -qx SHA256SUMS <<<"$assets"; then
+            gh release download "$TAG" --repo "$REPO" -p SHA256SUMS --clobber
+          else
+            : > SHA256SUMS
+          fi
+          jq -e '.firmware|type=="array"' index.json >/dev/null || { echo "index.json has no firmware list"; exit 1; }
+          changed=0
+          failed=0
+
+          # WallDisplay is the legacy displays, WallDisplayV2 the newer ones
+          for FW in WallDisplay WallDisplayV2; do
+            # shelly signs its server and cdn with its own ca. the zip is checked by the sha256 in its address
+            # and the version in its manifest and the display checks the shelly signature before installing
+            if ! info=$(curl -fsSLk --retry 3 "https://updates.shelly.cloud/update/$FW"); then
+              echo "::warning::$FW: the update server did not answer"; failed=1; continue
+            fi
+            version=$(jq -r '.stable.version // empty' <<<"$info")
+            build_id=$(jq -r '.stable.build_id // empty' <<<"$info")
+            url=$(jq -r '.stable.url // empty' <<<"$info")
+            [ -n "$version" ] && [ -n "$url" ] || { echo "$FW: no stable firmware in the reply"; continue; }
+            if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::$FW: odd version $version"; failed=1; continue
+            fi
+            digest=$(basename "$url")
+            if ! [[ "$url" =~ ^https://fwcdn\.shelly\.cloud/ ]] || ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "::error::$FW: unexpected firmware address $url"; failed=1; continue
+            fi
+            if jq -e --arg n "$FW" --arg v "$version" '.firmware[]|select(.name==$n and .version==$v)' index.json >/dev/null; then
+              echo "$FW $version is already archived"; continue
+            fi
+
+            file="$FW-$version.zip"
+            if ! curl -fsSLk --retry 3 -o "$file" "$url"; then
+              echo "::warning::$FW: download failed"; failed=1; continue
+            fi
+            got=$(sha256sum "$file" | cut -d' ' -f1)
+            [ "$got" = "$digest" ] || { echo "::error::$FW hash mismatch: got $got, address says $digest"; failed=1; continue; }
+            manifest_version=$(unzip -p "$file" manifest.json | jq -r '.version // empty') || manifest_version=""
+            [ "$manifest_version" = "$version" ] \
+              || { echo "::error::$FW zip says $manifest_version, server says $version"; failed=1; continue; }
+            size=$(stat -c %s "$file")
+
+            # a zip left by an earlier run that died before the index upload is kept as it is
+            if grep -qx "$file" <<<"$assets"; then
+              echo "$file is already on the release, only indexing it"
+            else
+              gh release upload "$TAG" "$file" --repo "$REPO"
+            fi
+            jq --arg n "$FW" --arg v "$version" --arg b "$build_id" --arg s "$digest" --argjson z "$size" --arg u "$base/$file" \
+               '.firmware+=[{name:$n,version:$v,build_id:$b,sha256:$s,size:$z,url:$u}]' \
+               index.json > index.tmp && mv index.tmp index.json
+            grep -q " $file$" SHA256SUMS || printf '%s  %s\n' "$digest" "$file" >> SHA256SUMS
+            echo "archived $FW $version"
+            changed=1
+          done
+
+          if [ "$changed" = 1 ]; then
+            jq '.updated=(now|todate) | .firmware|=sort_by([.name, (.version|split("-")[0]|split(".")|map(tonumber? // 0))])' \
+               index.json > index.tmp && mv index.tmp index.json
+            sort -k2 -u -o SHA256SUMS SHA256SUMS
+            gh release upload "$TAG" index.json SHA256SUMS --repo "$REPO" --clobber
+          else
+            echo "nothing new to archive"
+          fi
+          [ "$failed" = 0 ] || { echo "some firmware could not be checked, see above"; exit 1; }

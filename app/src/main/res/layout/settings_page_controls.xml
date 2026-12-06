@@ -210,7 +210,7 @@
 
     </LinearLayout>
 
-    <!-- Hold repeat (#129): a held button fires repeated hold events for dim while held -->
+    <!-- hold repeat (#129): a held button fires repeated hold events for dim while held -->
     <com.google.android.material.materialswitch.MaterialSwitch
         android:id="@+id/buttonHoldRepeat"
         android:layout_width="match_parent"
@@ -220,39 +220,38 @@
         android:textSize="18sp"
         tools:ignore="UseSwitchCompatOrMaterialXml" />
 
+    <TextView
+        android:id="@+id/buttonHoldRepeatHint"
+        style="@style/Settings.Hint"
+        android:layout_marginStart="48dp"
+        android:text="@string/button_hold_repeat_hint" />
+
     <LinearLayout
         android:id="@+id/buttonHoldRepeatIntervalLayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="48dp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
         <TextView
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
-            android:layout_weight="1"
             android:labelFor="@id/buttonHoldRepeatInterval"
             android:text="@string/button_hold_repeat_interval"
             android:textSize="18sp" />
 
-        <TextView
-            android:id="@+id/buttonHoldRepeatIntervalValue"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:layout_marginEnd="8dp"
-            android:textSize="18sp" />
-
         <com.google.android.material.slider.Slider
             android:id="@+id/buttonHoldRepeatInterval"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="2"
+            style="@style/Settings.Slider"
             android:valueFrom="100"
             android:valueTo="2000"
             android:stepSize="50" />
+
+        <TextView
+            android:id="@+id/buttonHoldRepeatIntervalValue"
+            style="@style/Settings.SliderValue" />
 
     </LinearLayout>
 

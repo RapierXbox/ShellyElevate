@@ -55,3 +55,5 @@ venv/
 # apply-settings inputs can hold mqtt passwords and ha tokens
 /tools/*.json
 /tools/ips.txt
+# install.py --probe output
+se-probe/

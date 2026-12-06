@@ -128,8 +128,8 @@ class SliderPref(
     private val view: Slider,
     private val key: String,
     private val default: Int,
-    valueView: TextView? = null,
-    format: (Int) -> String = { it.toString() },
+    private val valueView: TextView? = null,
+    private val format: (Int) -> String = { it.toString() },
     live: ((Int) -> Unit)? = null
 ) : ValueBinding {
     init {
@@ -151,11 +151,18 @@ class SliderPref(
 
     override fun value(): Int = view.value.toInt()
     override fun setValue(value: Any?) {
-        view.value = snap((value as? Number)?.toInt() ?: default)
+        show(snap((value as? Number)?.toInt() ?: default))
     }
     override fun load(prefs: SharedPreferences) {
-        view.value = snap(prefs.intOr(key, default))
+        show(snap(prefs.intOr(key, default)))
     }
+
+    // the slider skips its listeners when the value does not change so the label is set here too
+    private fun show(value: Float) {
+        view.value = value
+        valueView?.text = format(value.toInt())
+    }
+
     override fun save(editor: SharedPreferences.Editor) {
         editor.putInt(key, view.value.toInt())
     }

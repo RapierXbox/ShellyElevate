@@ -76,6 +76,10 @@ Already running ShellyElevate? Update the app. Home Assistant finds the display 
 
 Ready-to-install APKs are on the [releases page](https://github.com/RapierXbox/ShellyElevate/releases).
 
+**Newer displays that refuse `adb root` (experimental)**
+
+Production firmware on the newer models (X2, XL, U1, X2i, X1i, D1) refuses `adb root`, so the usual install stops there. `tools/install.py` handles those displays: it gets root through the stock firmware update path and installs the app with it. It needs a genuine Shelly firmware zip of the version the display already runs. Run `python tools/install.py --help` and follow the order it gives (probe first, then install). This route is new and not yet tested on every model, and the warning at the top of this page applies twice here.
+
 ## Using the display
 
 ### Opening the settings

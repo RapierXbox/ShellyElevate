@@ -173,7 +173,8 @@ try_adb wait-for-device
 # adbd must run as root or every following step fails with a confusing error
 ROOT_OUT=$(adb root 2>&1 | tr -d '\r') || true
 if contains "$ROOT_OUT" "cannot run as root"; then
-    die "adb root failed: $ROOT_OUT"
+    die "adb root failed: $ROOT_OUT
+this looks like a newer (gen2) display that refuses adb root. use tools/install.py with --official-zip instead"
 fi
 try_adb wait-for-device
 

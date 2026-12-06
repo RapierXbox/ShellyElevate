@@ -68,6 +68,8 @@ public class InputMonitor {
 
     private static native int[] nativeProbeTouch(String path);
 
+    private static native int nativeKeyState(String[] paths, int linuxCode);
+
     public synchronized boolean start(KeyCallback callback, List<String> paths) {
         if (!sLibraryLoaded) return false;
         stop();
@@ -105,6 +107,18 @@ public class InputMonitor {
         public boolean permissionDenied() {
             // EACCES and EPERM
             return status == -13 || status == -1;
+        }
+    }
+
+    // live kernel state of one key across the nodes that have it
+    // true down false up null when no node with the key can be read
+    public static Boolean isKeyDown(String[] paths, int linuxCode) {
+        if (!sLibraryLoaded || paths == null || paths.length == 0) return null;
+        try {
+            int state = nativeKeyState(paths, linuxCode);
+            return state < 0 ? null : state == 1;
+        } catch (UnsatisfiedLinkError e) {
+            return null;
         }
     }
 

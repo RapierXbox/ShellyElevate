@@ -193,10 +193,11 @@ public final class SettingsRegistry {
                     .requires(BUTTONS, i + 1).requires(RELAYS, 1));
         }
         add(m, bool(Constants.SP_BUTTON_HOLD_REPEAT_ENABLED, false, CATEGORY_INPUTS, "Buttons repeat while held")
-                .description("A held button fires a stream of hold events instead of one long press")
+                .description("A held button sends hold events while held and one hold_release on let go. "
+                        + "Replaces the long press on all buttons and a held button does not switch its relay")
                 .requires(BUTTONS, 1));
         add(m, integer(Constants.SP_BUTTON_HOLD_REPEAT_INTERVAL, 500, CATEGORY_INPUTS, "Hold repeat interval")
-                .range(100, 2000)
+                .range(100, 2000).step(50)
                 .description("Milliseconds between hold events while a button is held")
                 .visibleIf(eq(Constants.SP_BUTTON_HOLD_REPEAT_ENABLED, true))
                 .requires(BUTTONS, 1));

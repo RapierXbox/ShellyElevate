@@ -197,8 +197,9 @@
     <string name="mqtt_retain_state">Retain published state</string>
     <string name="button_relay_mapping">Buttons switch relays</string>
     <string name="button_hold_repeat">Buttons repeat while held</string>
-    <string name="button_hold_repeat_interval">Hold repeat interval</string>
-    <string name="device_admin_description">Lets ShellyElevate hold the launcher and lock task as device owner</string>
+    <string name="button_hold_repeat_interval">Repeat every</string>
+    <string name="button_hold_repeat_hint">Held buttons send hold events and one hold_release on let go, so Home Assistant can dim while you hold. Replaces the long press on all buttons, and a held button does not switch its relay. The power button is not affected. Custom pages with a JavaScript onButtonPressed handler get one call per hold event, so check its second argument (the press type) or a toggle there flips many times.</string>
+    <string name="device_admin_description">Lets ShellyElevate stay the device owner in place of the stock Shelly app. It uses no device policies.</string>
     <string name="button_relay_button_label">Button %1$d</string>
     <string name="button_relay_none">None</string>
     <string name="thermal_zone_none">None</string>

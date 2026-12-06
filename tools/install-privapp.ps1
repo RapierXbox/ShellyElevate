@@ -91,7 +91,7 @@ Write-Host "note: in-app self update needs this apk to share the signing key of 
 # adbd must run as root or every following step fails with a confusing error
 $rootOut = & adb root
 if ($rootOut -match "cannot run as root") {
-    Write-Error "adb root failed: $rootOut"
+    Write-Error "adb root failed: $rootOut`nthis looks like a newer (gen2) display that refuses adb root. use tools/install.py with --official-zip instead"
     exit 1
 }
 & adb wait-for-device
