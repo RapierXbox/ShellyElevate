@@ -73,10 +73,6 @@
                 android:id="@+id/minBrightnessValue"
                 style="@style/Settings.SliderValue" />
         </LinearLayout>
-
-        <TextView
-            style="@style/Settings.Hint"
-            android:text="@string/min_brightness_hint" />
     </LinearLayout>
 
     <com.google.android.material.materialswitch.MaterialSwitch

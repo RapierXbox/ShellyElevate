@@ -217,10 +217,6 @@
                     android:layout_height="wrap_content"
                     android:spinnerMode="dialog" />
             </LinearLayout>
-
-            <TextView
-                style="@style/Settings.Hint"
-                android:text="@string/sleep_opt_hint" />
         </LinearLayout>
     </LinearLayout>
 

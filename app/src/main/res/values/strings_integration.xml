@@ -24,7 +24,5 @@
 
     <!-- voice and bluetooth through the integration -->
     <string name="ble_scanner_enabled">Bluetooth proxy via Home Assistant integration</string>
-    <string name="ble_scanner_hint">Sends Bluetooth advertisements to the paired Shelly Elevate integration. Nothing is scanned until it is connected.</string>
     <string name="ha_voice_enabled">Voice assistant via Home Assistant integration</string>
-    <string name="ha_voice_hint">The wake word and microphone run on the display and the paired Shelly Elevate integration runs the Assist pipeline.</string>
 </resources>

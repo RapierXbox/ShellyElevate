@@ -675,7 +675,7 @@ class SettingsFragment : Fragment() {
             parent(b.mediaEnabled)
 
             +SwitchPref(b.haVoiceEnabled, SP_HA_VOICE_ENABLED, false)
-            row(SP_HA_VOICE_ENABLED, b.haVoiceEnabled, b.haVoiceHint)
+            row(SP_HA_VOICE_ENABLED, b.haVoiceEnabled)
             parent(b.haVoiceEnabled)
             // the voice block shares the rule of max listening time which only needs voice on
             row(SP_VOICE_ASSISTANT_MAX_RECORD_SECONDS, b.voiceEngineLayout, b.voiceAssistantMaxSecondsLayout)
@@ -768,7 +768,7 @@ class SettingsFragment : Fragment() {
         b.bluetoothDevicesOpen.setOnClickListener { openBluetoothSettings() }
         bindPage {
             +SwitchPref(b.bleScannerEnabled, SP_BLE_SCANNER_ENABLED, false)
-            row(SP_BLE_SCANNER_ENABLED, b.bleScannerEnabled, b.bleScannerHint)
+            row(SP_BLE_SCANNER_ENABLED, b.bleScannerEnabled)
         }
         return b.root
     }

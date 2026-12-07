@@ -120,11 +120,6 @@
         android:textSize="18sp"
         tools:ignore="UseSwitchCompatOrMaterialXml" />
 
-    <TextView
-        style="@style/Settings.Hint"
-        android:layout_marginStart="48dp"
-        android:text="@string/media_hint" />
-
     <com.google.android.material.materialswitch.MaterialSwitch
         android:id="@+id/haVoiceEnabled"
         android:layout_width="match_parent"
@@ -133,12 +128,6 @@
         android:text="@string/ha_voice_enabled"
         android:textSize="18sp"
         tools:ignore="UseSwitchCompatOrMaterialXml" />
-
-    <TextView
-        android:id="@+id/haVoiceHint"
-        style="@style/Settings.Hint"
-        android:layout_marginStart="48dp"
-        android:text="@string/ha_voice_hint" />
 
     <!-- everything that needs the voice assistant -->
     <LinearLayout
@@ -262,10 +251,6 @@
                         android:id="@+id/voiceWakeSensitivityValue"
                         style="@style/Settings.SliderValue" />
                 </LinearLayout>
-
-                <TextView
-                    style="@style/Settings.Hint"
-                    android:text="@string/voice_wake_sensitivity_hint" />
             </LinearLayout>
 
         </LinearLayout>
@@ -489,10 +474,6 @@
                         android:id="@+id/speakerIdStrictnessValue"
                         style="@style/Settings.SliderValue" />
                 </LinearLayout>
-
-                <TextView
-                    style="@style/Settings.Hint"
-                    android:text="@string/speaker_id_strictness_hint" />
             </LinearLayout>
 
             <com.google.android.material.materialswitch.MaterialSwitch

@@ -41,8 +41,7 @@ object WebViewDisplayModule : DisplayModule {
         ModuleOption.Toggle(SP_EXTENDED_JAVASCRIPT_INTERFACE, R.string.extended_js_interface, false),
         ModuleOption.Toggle(SP_WEBVIEW_MODERN_FRONTEND, R.string.webview_modern_frontend, false,
             summaryRes = R.string.webview_modern_frontend_summary),
-        ModuleOption.Toggle(SP_WEBVIEW_REDUCE_MOTION, R.string.webview_reduce_motion, false,
-            summaryRes = R.string.webview_reduce_motion_summary),
+        ModuleOption.Toggle(SP_WEBVIEW_REDUCE_MOTION, R.string.webview_reduce_motion, false),
         ModuleOption.Toggle(SP_WEBVIEW_BATCH_UPDATES, R.string.webview_batch_updates, true,
             summaryRes = R.string.webview_batch_updates_summary),
     )

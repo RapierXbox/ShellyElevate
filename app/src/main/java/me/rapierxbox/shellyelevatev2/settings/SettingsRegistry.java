@@ -110,39 +110,34 @@ public final class SettingsRegistry {
 
         // general and screen content
         add(m, string(Constants.SP_DEVICE_NAME, "", CATEGORY_GENERAL, "Device name").perDevice()
-                .description("Name shown in Home Assistant and on the network. Empty uses an automatic name with the mac"));
+                .description("Empty uses an automatic name"));
         add(m, new SettingDef.Builder(Constants.SP_DISPLAY_MODULE, TYPE_ENUM, DisplayModuleRegistry.DEFAULT_ID,
-                CATEGORY_GENERAL, "Show on screen").options(displayModuleOptions())
-                .description("What the display shows: the web dashboard or another app"));
+                CATEGORY_GENERAL, "Show on screen").options(displayModuleOptions()));
         addDisplayModuleOptions(m);
         add(m, bool(Constants.SP_LITE_MODE, false, CATEGORY_GENERAL, "Lite mode")
-                .description("Run without the dashboard as a background service only"));
+                .description("Runs as a background service without the dashboard"));
         add(m, new SettingDef.Builder(Constants.SP_APP_SWITCHER_GESTURE, TYPE_ENUM, Constants.APP_SWITCHER_GESTURE_DEFAULT,
-                CATEGORY_INPUTS, "App switcher gesture").options(switcherGestureOptions())
-                .description("Multi finger swipe that opens the app switcher"));
+                CATEGORY_INPUTS, "App switcher gesture").options(switcherGestureOptions()));
         add(m, bool(Constants.SP_APP_SWITCHER_PREVIEWS, true, CATEGORY_GENERAL, "App switcher previews")
-                .description("Show screenshots of the apps in the switcher")
                 .visibleIf(ne(Constants.SP_APP_SWITCHER_GESTURE, Constants.APP_SWITCHER_GESTURE_OFF)));
         add(m, bool(Constants.SP_SETTINGS_EVER_SHOWN, false, CATEGORY_ADVANCED, "Settings shown once")
-                .description("The first start already opened the settings").perDevice().hidden());
+                .perDevice().hidden());
 
         // display
         add(m, bool(Constants.SP_AUTOMATIC_BRIGHTNESS, true, CATEGORY_DISPLAY, "Automatic brightness").requires(LUX));
         // without a light sensor automatic brightness counts as off so the fixed level applies
         add(m, integer(Constants.SP_BRIGHTNESS, 255, CATEGORY_DISPLAY, "Brightness").range(0, 255)
-                .description("Fixed brightness while automatic brightness is off")
                 .visibleIf(eq(Constants.SP_AUTOMATIC_BRIGHTNESS, false)));
         add(m, integer(Constants.SP_MIN_BRIGHTNESS, 48, CATEGORY_DISPLAY, "Minimum brightness").range(0, 255)
-                .description("Lowest brightness automatic brightness goes down to")
                 .visibleIf(eq(Constants.SP_AUTOMATIC_BRIGHTNESS, true)).requires(LUX));
         add(m, bool(Constants.SP_NIGHT_MODE_ENABLED, false, CATEGORY_DISPLAY, "Night mode")
-                .description("Puts a dim red filter over the screen for dark rooms"));
+                .description("A dim red filter for dark rooms"));
 
         // screensaver
         add(m, bool(Constants.SP_SCREEN_SAVER_ENABLED, true, CATEGORY_SCREENSAVER, "Screensaver"));
         SettingDef.Condition saverOn = eq(Constants.SP_SCREEN_SAVER_ENABLED, true);
         add(m, integer(Constants.SP_SCREEN_SAVER_DELAY, 45, CATEGORY_SCREENSAVER, "Screensaver delay")
-                .range(5, 86400).unit("s").description("Seconds of inactivity before the screensaver starts")
+                .range(5, 86400).unit("s")
                 .visibleIf(saverOn));
         add(m, new SettingDef.Builder(Constants.SP_SCREEN_SAVER_ID, TYPE_ENUM, 0, CATEGORY_SCREENSAVER, "Screensaver type")
                 .options(Arrays.asList(
@@ -155,7 +150,6 @@ public final class SettingsRegistry {
         add(m, integer(Constants.SP_AOD_REFRESH_SECONDS, Constants.AOD_REFRESH_DEFAULT_SECONDS, CATEGORY_SCREENSAVER,
                 "Always-on refresh interval")
                 .range(1, 3600).unit("s")
-                .description("Seconds between the short wakes that update the dashboard while the always-on display is shown")
                 .visibleIf(saverOn, eq(Constants.SP_SCREEN_SAVER_ID, 3)));
         // screen off and aod pin the backlight so only the clocks follow the light sensor
         add(m, integer(Constants.SP_SCREEN_SAVER_MIN_BRIGHTNESS, 48, CATEGORY_SCREENSAVER, "Screensaver brightness")
@@ -175,7 +169,6 @@ public final class SettingsRegistry {
                         new SettingDef.Option(Constants.SLEEP_OPT_NONE, "None"),
                         new SettingDef.Option(Constants.SLEEP_OPT_STANDARD, "Standard"),
                         new SettingDef.Option(Constants.SLEEP_OPT_AGGRESSIVE, "Aggressive")))
-                .description("How much the app throttles itself while the screensaver runs")
                 .visibleIf(saverOn));
 
         // inputs
@@ -188,17 +181,15 @@ public final class SettingsRegistry {
         for (int i = 0; i < MAX_BUTTONS; i++) {
             add(m, integer(format(Constants.SP_BUTTON_RELAY_MAP_FORMAT, i), -1, CATEGORY_INPUTS,
                     "Button " + (i + 1) + " relay").range(-1, MAX_RELAY_INDEX)
-                    .description("Relay the button toggles or -1 for none")
+                    .description("-1 means no relay")
                     .visibleIf(eq(Constants.SP_BUTTON_RELAY_ENABLED, true))
                     .requires(BUTTONS, i + 1).requires(RELAYS, 1));
         }
         add(m, bool(Constants.SP_BUTTON_HOLD_REPEAT_ENABLED, false, CATEGORY_INPUTS, "Buttons repeat while held")
-                .description("A held button sends hold events while held and one hold_release on let go. "
-                        + "Replaces the long press on all buttons and a held button does not switch its relay")
+                .description("Replaces the long press and a held button no longer switches its relay")
                 .requires(BUTTONS, 1));
         add(m, integer(Constants.SP_BUTTON_HOLD_REPEAT_INTERVAL, 500, CATEGORY_INPUTS, "Hold repeat interval")
-                .range(100, 2000).step(50)
-                .description("Milliseconds between hold events while a button is held")
+                .range(100, 2000).step(50).unit("ms")
                 .visibleIf(eq(Constants.SP_BUTTON_HOLD_REPEAT_ENABLED, true))
                 .requires(BUTTONS, 1));
         for (int i = 0; i < MAX_INPUTS; i++) {
@@ -213,7 +204,7 @@ public final class SettingsRegistry {
                     .requires(INPUTS, i + 1));
             // a detached input only reports so it drives no relay
             add(m, integer(format(Constants.SP_SW_INPUT_RELAY_MAP_FORMAT, i), 0, CATEGORY_INPUTS, "Input " + n + " relay")
-                    .range(-1, MAX_RELAY_INDEX).description("Relay the input drives or -1 for none")
+                    .range(-1, MAX_RELAY_INDEX).description("-1 means no relay")
                     .visibleIf(ne(modeKey, Constants.SW_INPUT_MODE_DETACHED))
                     .requires(INPUTS, i + 1).requires(RELAYS, 1));
             add(m, bool(format(Constants.SP_SW_INPUT_INVERT_FORMAT, i), false, CATEGORY_INPUTS, "Invert input " + n)
@@ -227,56 +218,54 @@ public final class SettingsRegistry {
         add(m, integer(Constants.SP_MQTT_PORT, 1883, CATEGORY_MQTT, "MQTT port").range(1, 65535).visibleIf(mqttOn));
         add(m, string(Constants.SP_MQTT_USERNAME, "", CATEGORY_MQTT, "MQTT username").visibleIf(mqttOn));
         add(m, string(Constants.SP_MQTT_PASSWORD, "", CATEGORY_MQTT, "MQTT password").secret().visibleIf(mqttOn));
-        add(m, string(Constants.SP_MQTT_CLIENTID, "", CATEGORY_MQTT, "MQTT device id").perDevice().visibleIf(mqttOn)
-                .description("Id used for mqtt topics. generated on first start"));
+        add(m, string(Constants.SP_MQTT_CLIENTID, "", CATEGORY_MQTT, "MQTT device id").perDevice().visibleIf(mqttOn));
         add(m, bool(Constants.SP_MQTT_HA_DISCOVERY, true, CATEGORY_MQTT, "MQTT Home Assistant discovery").visibleIf(mqttOn));
         add(m, bool(Constants.SP_MQTT_RETAIN_STATE, true, CATEGORY_MQTT, "Retain MQTT state").visibleIf(mqttOn));
 
         // voice engine
         add(m, bool(Constants.SP_HA_VOICE_ENABLED, false, CATEGORY_VOICE, "Voice assistant via Home Assistant integration")
-                .description("Stream the microphone to the paired Home Assistant after the wake word")
                 .visibleIf(eq(Constants.SP_INTEGRATION_API_ENABLED, true)).requires(MICROPHONE));
         SettingDef.Condition voiceOn = eq(Constants.SP_HA_VOICE_ENABLED, true);
         SettingDef.Condition wakeOn = eq(Constants.SP_VOICE_WAKE_ENABLED, true);
         add(m, integer(Constants.SP_VOICE_ASSISTANT_MAX_RECORD_SECONDS, 10, CATEGORY_VOICE, "Max recording")
                 .range(1, 60).unit("s").visibleIf(voiceOn));
         add(m, integer(Constants.SP_VOICE_BUBBLE_SCALE, 100, CATEGORY_VOICE, "Voice bubble size")
-                .range(100, 300).unit("%").description("Listening, thinking and timer text").visibleIf(voiceOn));
+                .range(100, 300).unit("%").visibleIf(voiceOn));
         add(m, bool(Constants.SP_VOICE_ASSISTANT_MUTED, false, CATEGORY_VOICE, "Microphone muted").visibleIf(voiceOn));
         add(m, bool(Constants.SP_VOICE_WAKE_ENABLED, true, CATEGORY_VOICE, "Wake word").visibleIf(voiceOn));
         add(m, string(Constants.SP_VOICE_WAKE_MODEL_NAME, "", CATEGORY_VOICE, "Wake word model")
-                .description("File name of the wake word model without extension").visibleIf(voiceOn, wakeOn));
+                .description("File name without extension").visibleIf(voiceOn, wakeOn));
         add(m, integer(Constants.SP_VOICE_WAKE_SENSITIVITY, 50, CATEGORY_VOICE, "Wake word sensitivity")
-                .range(0, 100).description("50 is the published model cutoff").visibleIf(voiceOn, wakeOn));
+                .range(0, 100).visibleIf(voiceOn, wakeOn));
         add(m, integer(Constants.SP_VOICE_WAKE_COOLDOWN_SEC, 5, CATEGORY_VOICE, "Wake word cooldown")
                 .range(1, 10).unit("s").visibleIf(voiceOn, wakeOn));
         // a session the controller starts plays it too so it does not need the wake word
         add(m, bool(Constants.SP_VOICE_WAKE_SOUND_ENABLED, true, CATEGORY_VOICE, "Wake sound").visibleIf(voiceOn));
         add(m, integer(Constants.SP_VOICE_REPLY_VOLUME, 100, CATEGORY_VOICE, "Voice reply volume")
-                .range(0, 100).unit("%").description("Voice replies and voice tones on the built-in speaker")
+                .range(0, 100).unit("%")
                 .visibleIf(voiceOn, eq(Constants.SP_AUDIO_OUTPUT, AudioOutput.OUTPUT_SPLIT)));
         add(m, bool(Constants.SP_VOICE_SCORE_BAR_ENABLED, false, CATEGORY_VOICE, "Show wake score bar")
                 .visibleIf(voiceOn, wakeOn));
         add(m, bool(Constants.SP_VOICE_WAKE_EXPERIMENTAL_MODELS, false, CATEGORY_VOICE, "Experimental wake words")
                 .visibleIf(voiceOn, wakeOn));
         add(m, bool(Constants.SP_VOICE_THINKING_SOUND, false, CATEGORY_VOICE, "Thinking sound")
-                .description("Plays from the end of speech until the answer starts").visibleIf(voiceOn));
+                .visibleIf(voiceOn));
         SettingDef.Condition thinkingOn = eq(Constants.SP_VOICE_THINKING_SOUND, true);
         add(m, string(Constants.SP_VOICE_THINKING_SOUND_FILE, "", CATEGORY_VOICE, "Thinking sound file")
                 .file("audio/*").visibleIf(voiceOn, thinkingOn));
         add(m, bool(Constants.SP_VOICE_THINKING_SOUND_LOOP, true, CATEGORY_VOICE, "Loop thinking sound")
                 .visibleIf(voiceOn, thinkingOn));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_PITCH, 10, CATEGORY_VOICE, "Thinking sound pitch variation")
-                .range(0, 50).unit("%").description("Random pitch change for every play").visibleIf(voiceOn, thinkingOn));
+                .range(0, 50).unit("%").visibleIf(voiceOn, thinkingOn));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_VOLUME, 100, CATEGORY_VOICE, "Thinking sound volume")
                 .range(0, 100).unit("%").visibleIf(voiceOn, thinkingOn));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_FADE_IN, 0, CATEGORY_VOICE, "Thinking sound fade in")
                 .range(0, 3000).unit("ms").visibleIf(voiceOn, thinkingOn));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_FADE_OUT, 0, CATEGORY_VOICE, "Thinking sound fade out")
-                .range(0, 3000).unit("ms").description("The answer starts speaking while the sound fades")
+                .range(0, 3000).unit("ms")
                 .visibleIf(voiceOn, thinkingOn));
         add(m, bool(Constants.SP_SPEAKER_ID_ENABLED, false, CATEGORY_VOICE, "Speaker recognition")
-                .description("Recognise who speaks from the wake word and the command").visibleIf(voiceOn));
+                .visibleIf(voiceOn));
         SettingDef.Condition speakerOn = eq(Constants.SP_SPEAKER_ID_ENABLED, true);
         add(m, new SettingDef.Builder(Constants.SP_SPEAKER_ID_MODEL, TYPE_ENUM, SpeakerModels.DEFAULT,
                 CATEGORY_VOICE, "Speaker model").options(Arrays.asList(
@@ -285,14 +274,13 @@ public final class SettingsRegistry {
                         new SettingDef.Option("b3", "Accurate (ReDimNet2 B3)")))
                 .visibleIf(voiceOn, speakerOn));
         add(m, integer(Constants.SP_SPEAKER_ID_STRICTNESS, 50, CATEGORY_VOICE, "Speaker strictness")
-                .range(0, 100).description("Higher needs a closer match before a speaker is named")
+                .range(0, 100)
                 .visibleIf(voiceOn, speakerOn));
         add(m, bool(Constants.SP_SPEAKER_ID_LEARN, true, CATEGORY_VOICE, "Learn voices from use")
-                .description("Adds very confident matches as extra samples").visibleIf(voiceOn, speakerOn));
+                .visibleIf(voiceOn, speakerOn));
 
         // bluetooth
         add(m, bool(Constants.SP_BLE_SCANNER_ENABLED, false, CATEGORY_BLUETOOTH, "Bluetooth proxy via Home Assistant integration")
-                .description("Forward Bluetooth advertisements to the paired Home Assistant")
                 .visibleIf(eq(Constants.SP_INTEGRATION_API_ENABLED, true)).requires(BLUETOOTH));
 
         // media
@@ -303,23 +291,21 @@ public final class SettingsRegistry {
                         new SettingDef.Option(AudioOutput.OUTPUT_AUTO, "Automatic"),
                         new SettingDef.Option(AudioOutput.OUTPUT_BUILTIN, "Built-in speaker"),
                         new SettingDef.Option(AudioOutput.OUTPUT_SPLIT, "Bluetooth for music only")))
-                .description("Automatic plays everything on a connected Bluetooth speaker. "
-                        + "Bluetooth for music only keeps announcements and voice on the built-in speaker")
+                .description("Bluetooth for music only keeps announcements and voice on the built-in speaker")
                 .requires(BLUETOOTH));
         add(m, integer(Constants.SP_ANNOUNCE_VOLUME, 100, CATEGORY_MEDIA, "Announcement volume")
-                .range(0, 100).unit("%").description("Announcements on the built-in speaker")
+                .range(0, 100).unit("%")
                 .visibleIf(eq(Constants.SP_MEDIA_ENABLED, true), eq(Constants.SP_AUDIO_OUTPUT, AudioOutput.OUTPUT_SPLIT)));
 
         // advanced
         add(m, bool(Constants.SP_INTEGRATION_API_ENABLED, true, CATEGORY_ADVANCED, "Home Assistant integration API (port 8443)")
-                .description("Pairing and the encrypted API the Shelly Elevate integration uses. Turning it off disconnects the integration"));
+                .description("Turning it off disconnects the integration"));
         add(m, bool(Constants.SP_HTTP_SERVER_ENABLED, true, CATEGORY_ADVANCED, "Legacy HTTP API (port 8080)")
-                .description("Unauthenticated HTTP API of older app versions"));
+                .description("No login and not needed with the Shelly Elevate integration"));
         // the app writes the real state back when a change did not apply
         add(m, bool(Constants.SP_ADB_WIFI_ENABLED, false, CATEGORY_ADVANCED, "ADB over Wi-Fi")
-                .description("ADB on port 5555. Shows whether ADB really listens and turns back if a change did not apply"));
-        add(m, bool(Constants.SP_UPDATE_PRERELEASE, false, CATEGORY_ADVANCED, "Include pre-releases")
-                .description("The in-app updater also offers pre-releases"));
+                .description("Listens on port 5555"));
+        add(m, bool(Constants.SP_UPDATE_PRERELEASE, false, CATEGORY_ADVANCED, "Include pre-releases"));
         // only the mqtt server publishes the zones
         add(m, bool(Constants.SP_PUBLISH_THERMAL_SENSORS, false, CATEGORY_ADVANCED, "Publish thermal sensors").visibleIf(mqttOn));
         add(m, bool(Constants.SP_DYNAMIC_TEMP_OFFSET_ENABLED, false, CATEGORY_ADVANCED, "Dynamic temperature offset")
@@ -398,11 +384,9 @@ public final class SettingsRegistry {
     private static String optionDescription(String key) {
         switch (key) {
             case Constants.SP_WEBVIEW_MODERN_FRONTEND:
-                return "Loads the faster modern Home Assistant code that is only offered to newer browsers. Experimental";
-            case Constants.SP_WEBVIEW_REDUCE_MOTION:
-                return "Asks the dashboard to skip most animations";
+                return "Experimental and may break some cards";
             case Constants.SP_WEBVIEW_BATCH_UPDATES:
-                return "Redraws the dashboard at most once a second for sensor updates while nobody touches it";
+                return "Redraws at most once a second while the screen is idle";
             default: return null;
         }
     }
@@ -450,11 +434,11 @@ public final class SettingsRegistry {
                     }
                     b = new SettingDef.Builder(key, TYPE_ENUM, o.getDefault(), category, label).options(options);
                 } else if (option instanceof ModuleOption.AppPicker) {
-                    b = string(key, "", category, label).description("Package name of the app");
+                    b = string(key, "", category, label);
                     // follows the picked app so a ui shows it but never edits it
                     String componentKey = ((ModuleOption.AppPicker) option).getComponentKey();
                     add(m, string(componentKey, "", category, optionLabel(componentKey))
-                            .description("Launcher activity of the app as package/class").visibleIf(shown).readOnly());
+                            .visibleIf(shown).readOnly());
                 }
                 // actions store nothing
                 if (b == null) continue;
