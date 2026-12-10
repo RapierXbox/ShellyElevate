@@ -563,8 +563,8 @@ public class VoiceEngine {
 
     // ---------------------------------------------------------------- controller commands
 
-    // voice.start: listen without the wake word because the controller asked
-    public void startFromController(boolean startConversation) throws ApiHub.CommandException {
+    // voice.start: listen without the wake word because the controller asked. returns the session
+    public long startFromController(boolean startConversation) throws ApiHub.CommandException {
         if (mode != Mode.CONTROLLER) throw ApiHub.CommandException.unsupported("voice through Home Assistant is off");
         if (muted) throw new ApiHub.CommandException("busy", "microphone muted");
         if (state != State.IDLE) throw new ApiHub.CommandException("busy", "voice session running");
@@ -573,6 +573,8 @@ public class VoiceEngine {
         if (tone) wakeToneEndsAt = SystemClock.elapsedRealtime() + WAKE_TONE_GUARD_MS;
         if (!startSession(true, null)) throw new ApiHub.CommandException("busy", "voice session not started");
         if (tone) tonePlayer.playWake();
+        // no other session starts until this one ended
+        return sessionId.get();
     }
 
     // voice.stop_audio: the controller has enough audio

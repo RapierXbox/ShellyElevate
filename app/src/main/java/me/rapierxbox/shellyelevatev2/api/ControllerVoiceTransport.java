@@ -115,10 +115,8 @@ public class ControllerVoiceTransport implements VoiceTransport, ApiHub.Controll
 
     // registers the voice commands the state keys and the voice.config push once per process
     public static void install(VoiceEngine engine) {
-        ApiHub.registerCommand("voice.start", params -> {
-            engine.startFromController(params.optBoolean("start_conversation", false));
-            return null;
-        });
+        ApiHub.registerCommand("voice.start", params ->
+                new JSONObject().put("session", engine.startFromController(params.optBoolean("start_conversation", false))));
         ApiHub.registerCommand("voice.stop_audio", params -> {
             engine.stopAudioFromController();
             return null;
