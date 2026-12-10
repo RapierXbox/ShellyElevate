@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
@@ -17,10 +18,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -37,8 +40,8 @@ import me.rapierxbox.shellyelevatev2.api.ApiHub;
 // shared ble scan for every consumer of advertisements
 // the v1 api channel is a listener and the scan only runs while one exists
 // one process wide instance from get() which is cheap since nothing starts before the first listener
-// listeners get batches of at most RAW_AD_BATCH_MAX ads on the scan callback or scanner thread
-// and must not block
+// the os delivers results on the main thread so they are only queued there
+// listeners get deduplicated batches on the scanner thread and must not block
 // every public method is thread safe
 public final class BleScanner {
     private static final String TAG = "BleScanner";
@@ -47,6 +50,9 @@ public final class BleScanner {
     // no ads for this long at low latency means the scan is dead
     // lower duty cycles wait longer so a quiet room does not look like a dead scan
     private static final long SCAN_SILENT_RESTART_MS     = 45_000;
+    // each silent restart in a row doubles the wait up to this many times
+    // so an empty room does not burn a scan start every minute
+    static final int SILENT_BACKOFF_MAX_SHIFT = 3;
     // low latency right after a listener arrives so home assistant fills up fast
     // then balanced which still scans actively with scan responses at a fraction of the radio time
     static final long SCAN_BURST_MS = 10_000;
@@ -59,8 +65,13 @@ public final class BleScanner {
     private static final long SCAN_IDLE_STOP_MS = 120_000;
 
     // batch ads to cut frame count and queue pressure
-    private static final int  RAW_AD_BATCH_MAX = 16;
-    private static final long RAW_AD_FLUSH_MS  = 100;
+    private static final long RAW_AD_FLUSH_MS  = 200;
+    // results waiting for the scanner thread. more are dropped if it stalls
+    private static final int  PENDING_MAX = 512;
+    // an unchanged advert from the same device goes out at most once per window
+    static final long DEDUP_WINDOW_MS = 1_000;
+    private static final int  DEDUP_MAX_DEVICES = 1_024;
+    private static final long DEDUP_PRUNE_MS = 30_000;
 
     // one advertisement as the consumers need it
     public static final class RawAd {
@@ -69,7 +80,7 @@ public final class BleScanner {
         // 0 public 1 random and other values only on api 35 and later
         public final int addressType;
         public final int rssi;
-        // raw ad structures of adv and scan response or null without a scan record
+        // raw ad structures of adv and scan response without the zero padding or null without a scan record
         public final byte[] data;
         // the os result for consumers that need parsed fields. null in tests
         public final ScanResult source;
@@ -114,8 +125,10 @@ public final class BleScanner {
     private long burstUntilMs;
     private ScheduledFuture<?> burstEndTask;
     // ring of recent scan start times to stay under the os throttle
-    private final long[] recentScanStarts = new long[SCAN_START_BUDGET + 1];
+    private final long[] recentScanStarts = newStartRing();
     private int recentScanStartsIdx = 0;
+    // silent restarts since the last result
+    private volatile int silentRestarts;
     private ScheduledFuture<?> watchdogTask;
     private ScheduledFuture<?> flushTask;
     private ScheduledFuture<?> idleStopTask;
@@ -123,7 +136,11 @@ public final class BleScanner {
     private final AtomicLong lastScanResultMs = new AtomicLong(0);
     private final AtomicLong lastScanStartedMs = new AtomicLong(0);
 
-    private final List<RawAd> batch = new ArrayList<>();
+    // os results queued by the callback for the scanner thread
+    private final List<ScanResult> pending = new ArrayList<>();
+    private int droppedResults;
+    private final AdDeduper deduper = new AdDeduper(DEDUP_WINDOW_MS, DEDUP_MAX_DEVICES);
+    private long lastDedupPruneMs;
 
     // why a running scan cannot find anything or null
     private volatile String scanBlockedReason;
@@ -145,6 +162,8 @@ public final class BleScanner {
     public void addListener(Listener listener) {
         synchronized (scanLock) {
             if (!listeners.addIfAbsent(listener)) return;
+            // a new consumer gets every device right away
+            deduper.clear();
             cancelIdleStopLocked();
             ensureRunningLocked();
             startBurstLocked();
@@ -201,6 +220,60 @@ public final class BleScanner {
         }
     }
 
+    // the same after that many silent restarts in a row
+    static long silentRestartMs(int scanMode, int silentRestarts) {
+        return silentRestartMs(scanMode) << Math.min(Math.max(silentRestarts, 0), SILENT_BACKOFF_MAX_SHIFT);
+    }
+
+    // android 8.1 and later suspend scans without a filter while the screen is off
+    // and only resume them on screen on. a filter that matches everything keeps them running
+    static boolean needsMatchAllFilter(int sdk) {
+        return sdk >= Build.VERSION_CODES.O_MR1;
+    }
+
+    // length of the ad structures without the zero padding the os appends to legacy adverts
+    // zero length bytes between structures are skipped like the home assistant parser does
+    // malformed data is kept whole
+    static int adDataLength(byte[] data) {
+        int pos = 0;
+        int end = 0;
+        while (pos < data.length) {
+            int len = data[pos] & 0xff;
+            if (len == 0) {
+                pos++;
+                continue;
+            }
+            int next = pos + 1 + len;
+            if (next > data.length) return data.length;
+            end = next;
+            pos = next;
+        }
+        return end;
+    }
+
+    static byte[] trimAdData(byte[] data) {
+        if (data == null) return null;
+        int len = adDataLength(data);
+        return len == data.length ? data : Arrays.copyOf(data, len);
+    }
+
+    // scan starts inside the throttle window
+    static int recentStarts(long[] starts, long now) {
+        long cutoff = now - SCAN_START_WINDOW_MS;
+        int recent = 0;
+        for (long t : starts) {
+            if (t > cutoff) recent++;
+        }
+        return recent;
+    }
+
+    static long[] newStartRing() {
+        long[] ring = new long[SCAN_START_BUDGET + 1];
+        // elapsed realtime starts near zero after boot so zero would read as a recent start
+        Arrays.fill(ring, Long.MIN_VALUE);
+        return ring;
+    }
+
     private static String modeName(int scanMode) {
         switch (scanMode) {
             case ScanSettings.SCAN_MODE_LOW_LATENCY: return "LOW_LATENCY";
@@ -211,7 +284,7 @@ public final class BleScanner {
 
     // must hold scanLock
     private int desiredScanModeLocked() {
-        return scanModeFor(lowPower, System.currentTimeMillis() < burstUntilMs);
+        return scanModeFor(lowPower, SystemClock.elapsedRealtime() < burstUntilMs);
     }
 
     // must hold scanLock. restarts a running scan whose mode no longer fits
@@ -231,7 +304,7 @@ public final class BleScanner {
     // must hold scanLock
     private void startBurstLocked() {
         if (scheduler == null) return;
-        burstUntilMs = System.currentTimeMillis() + SCAN_BURST_MS;
+        burstUntilMs = SystemClock.elapsedRealtime() + SCAN_BURST_MS;
         if (burstEndTask != null) burstEndTask.cancel(false);
         try {
             burstEndTask = scheduler.schedule(() -> {
@@ -297,9 +370,10 @@ public final class BleScanner {
             btStateReceiver = null;
         }
         bleScanner = null;
-        synchronized (batch) {
-            batch.clear();
+        synchronized (pending) {
+            pending.clear();
         }
+        deduper.clear();
     }
 
     private void onBluetoothStateChanged(int state) {
@@ -378,11 +452,11 @@ public final class BleScanner {
     private void runScanWatchdog() {
         // an escaping exception would cancel the periodic task for good
         try {
+            // a reason that went away or came up after the start reaches the controller
+            if (!listeners.isEmpty()) updateScanBlockedReason();
             synchronized (scanLock) {
                 checkScanHealthLocked();
             }
-            // a reason that went away or came up after the start reaches the controller
-            if (!listeners.isEmpty()) updateScanBlockedReason();
         } catch (RuntimeException e) {
             Log.e(TAG, "scan watchdog failed", e);
         }
@@ -397,14 +471,18 @@ public final class BleScanner {
             startBleScanningLocked();
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         long lastResult = lastScanResultMs.get();
         long started    = lastScanStartedMs.get();
-        boolean silent  = lastResult > 0 && (now - lastResult) > silentRestartMs(activeScanMode);
+        boolean silent  = lastResult > 0 && (now - lastResult) > silentRestartMs(activeScanMode, silentRestarts);
+        // a restart cannot help while location blocks every result
+        if (silent && scanBlockedReason != null) silent = false;
+        // the os downgrades a scan without hardware filters after 30 minutes so cycle it before that
         boolean stale   = started > 0    && (now - started)    > SCAN_PREEMPTIVE_RESTART_MS;
         if (silent || stale) {
             Log.w(TAG, "watchdog: " + (silent ? "scan silent for " + (now - lastResult) + "ms"
                                               : "scan running " + (now - started) + "ms, preemptive cycle"));
+            if (silent) silentRestarts++;
             restartScanLocked();
             return;
         }
@@ -443,12 +521,15 @@ public final class BleScanner {
                 .setScanMode(activeScanMode)
                 .setReportDelay(0)
                 .build();
+        List<ScanFilter> filters = needsMatchAllFilter(Build.VERSION.SDK_INT)
+                ? Collections.singletonList(new ScanFilter.Builder().build())
+                : null;
         // set before starting so an immediate onScanFailed can clear it
         ScanCallback callback = newScanCallback();
         activeScanCb = callback;
         try {
             recordScanStartLocked();
-            scanner.startScan(null, settings, callback);
+            scanner.startScan(filters, settings, callback);
         } catch (SecurityException e) {
             Log.e(TAG, "BLE scan permission denied, grant BLUETOOTH_SCAN / ACCESS_FINE_LOCATION");
             activeScanCb = null;
@@ -459,7 +540,7 @@ public final class BleScanner {
             activeScanCb = null;
             return;
         }
-        long now = System.currentTimeMillis();
+        long now = SystemClock.elapsedRealtime();
         lastScanStartedMs.set(now);
         // grace period before the watchdog flags silence
         lastScanResultMs.set(now);
@@ -468,15 +549,22 @@ public final class BleScanner {
 
     private ScanCallback newScanCallback() {
         return new ScanCallback() {
+            // runs on the main thread so it only queues
             @Override public void onScanResult(int callbackType, ScanResult result) {
-                lastScanResultMs.set(System.currentTimeMillis());
+                lastScanResultMs.set(SystemClock.elapsedRealtime());
+                if (silentRestarts != 0) silentRestarts = 0;
                 if (listeners.isEmpty()) return;
-                RawAd ad = toRawAd(result);
-                if (ad != null) queue(ad);
+                synchronized (pending) {
+                    if (pending.size() < PENDING_MAX) {
+                        pending.add(result);
+                    } else {
+                        droppedResults++;
+                    }
+                }
             }
 
             // must clear the callback or the start path thinks the scan still runs
-            // error 2 is the os throttle
+            // the watchdog starts a new scan within one tick
             @Override public void onScanFailed(int errorCode) {
                 Log.w(TAG, "BLE scan failed: " + errorCode + " (clearing callback so we can retry)");
                 synchronized (scanLock) {
@@ -508,42 +596,45 @@ public final class BleScanner {
 
     // must hold scanLock
     private boolean canStartScanNowLocked() {
-        long cutoff = System.currentTimeMillis() - SCAN_START_WINDOW_MS;
-        int recent = 0;
-        for (long t : recentScanStarts) {
-            if (t > cutoff) recent++;
-        }
-        return recent < SCAN_START_BUDGET;
+        return recentStarts(recentScanStarts, SystemClock.elapsedRealtime()) < SCAN_START_BUDGET;
     }
 
     // must hold scanLock
     private void recordScanStartLocked() {
-        recentScanStarts[recentScanStartsIdx] = System.currentTimeMillis();
+        recentScanStarts[recentScanStartsIdx] = SystemClock.elapsedRealtime();
         recentScanStartsIdx = (recentScanStartsIdx + 1) % recentScanStarts.length;
     }
 
     // ---- batching ----
 
-    private void queue(RawAd ad) {
-        List<RawAd> toFlush = null;
-        synchronized (batch) {
-            batch.add(ad);
-            if (batch.size() >= RAW_AD_BATCH_MAX) {
-                toFlush = new ArrayList<>(batch);
-                batch.clear();
-            }
-        }
-        if (toFlush != null) deliver(toFlush);
-    }
-
+    // scanner thread. converts and deduplicates what the callback queued
     private void flushBatch() {
-        List<RawAd> toFlush;
-        synchronized (batch) {
-            if (batch.isEmpty()) return;
-            toFlush = new ArrayList<>(batch);
-            batch.clear();
+        // an escaping exception would cancel the periodic task for good
+        try {
+            List<ScanResult> results;
+            int dropped;
+            synchronized (pending) {
+                if (pending.isEmpty()) return;
+                results = new ArrayList<>(pending);
+                pending.clear();
+                dropped = droppedResults;
+                droppedResults = 0;
+            }
+            if (dropped > 0) Log.w(TAG, dropped + " scan results dropped while the scanner thread was busy");
+            long now = SystemClock.elapsedRealtime();
+            if (now - lastDedupPruneMs > DEDUP_PRUNE_MS) {
+                lastDedupPruneMs = now;
+                deduper.prune(now);
+            }
+            List<RawAd> ads = new ArrayList<>(results.size());
+            for (ScanResult result : results) {
+                RawAd ad = toRawAd(result);
+                if (ad != null && deduper.shouldForward(ad.address, ad.data, now)) ads.add(ad);
+            }
+            if (!ads.isEmpty()) deliver(ads);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "flush failed", e);
         }
-        deliver(toFlush);
     }
 
     private void deliver(List<RawAd> ads) {
@@ -561,7 +652,7 @@ public final class BleScanner {
     private static RawAd toRawAd(ScanResult result) {
         try {
             ScanRecord record = result.getScanRecord();
-            byte[] data = record != null ? record.getBytes() : null;
+            byte[] data = record != null ? trimAdData(record.getBytes()) : null;
             return new RawAd(parseMacToLong(result.getDevice().getAddress()), addressType(result),
                     result.getRssi(), data, result);
         } catch (RuntimeException e) {
