@@ -7,8 +7,11 @@ import android.content.pm.PackageManager;
 import android.media.AudioRecord;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.util.Log;
 
+import androidx.annotation.RequiresPermission;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
@@ -35,6 +38,10 @@ public class WakeWordDetector {
     // 100 ms which is 10 mel hops
     private static final int CHUNK_BYTES = NativeMelExtractor.HOP_SAMPLES * 2 * 10;
     private static final long SHUTDOWN_TIMEOUT_MS = 1_000L;
+    // waits between tries to get a lost mic back
+    static final long RETRY_MIN_MS = 1_000L;
+    static final long RETRY_MAX_MS = 30_000L;
+    static final long RETRY_RESET_MS = 5_000L;
     private static final int PRE_ROLL_BYTES = 2 * NativeMelExtractor.SAMPLE_RATE * 2;
     private static final long SCORE_BROADCAST_INTERVAL_MS = 50L;
     private static final int MIN_SLICES_BEFORE_DETECTION = 100;
@@ -54,6 +61,9 @@ public class WakeWordDetector {
 
     public interface Callback {
         void onWakeDetected();
+
+        // the mic stays dead or works again. see isMicLost
+        default void onMicStateChanged() {}
     }
 
     private final Context context;
@@ -65,6 +75,8 @@ public class WakeWordDetector {
     // bumped on every start so a stale loop cannot clobber the next session
     private final AtomicLong sessionId = new AtomicLong();
     private volatile CountDownLatch shutdownLatch;
+    // the loop still runs and retries but nothing is heard
+    private volatile boolean micLost = false;
 
     private volatile ModelStatus modelStatus = ModelStatus.NOT_LOADED;
     private volatile float scoreThreshold = DEFAULT_CUTOFF;
@@ -75,16 +87,32 @@ public class WakeWordDetector {
     // raw pcm before a wake for whoever wants the wake phrase. null keeps none
     private volatile PcmRing preRoll;
 
+    // kept over a restart since every voice session ends in one. a new front end has to learn the
+    // noise of the room again and lets twice as many wrong wakes through in the first seconds
+    private FeatureFrontend frontend;
+
     // wake model state
     private StreamingModel wakeModel;
-    private StreamingModel.ScoreWindow scoreWindow;
+    private WakeRule rule;
+    private int baseWindow = DEFAULT_WAKE_WINDOW;
+    private int sensitivity = 50;
     private int positiveOutputIdx = 0;
     private int wakeIgnoreWindows = -MIN_SLICES_BEFORE_DETECTION;
     private float lastRawScore = 0f;
+    // the model gets every n th feature frame
+    private int stepFrames = 1;
+    private int framesToSkip = 0;
+
+    // optional second look at a candidate. null for wake words it was not trained on
+    private WakeVerifier verifier;
     // low power pauses the models while the room is quiet
     private final QuietGate quietGate = new QuietGate();
     private boolean chunkActive = true;
-    private long lastTriggerAt = 0L;
+    // a sound that is no louder than the room usually is needs a clearer match
+    private final RoomLevel roomLevel = new RoomLevel();
+    // monotonic so a clock sync can not stretch the cooldown. negative before the first wake
+    // kept over a restart since every wake stops the loop for the voice session
+    private long lastTriggerAt = -1L;
     // set during a chunk so the callback runs after the lock is released
     private boolean wakePending = false;
 
@@ -128,9 +156,9 @@ public class WakeWordDetector {
             StreamingModel.Config cfg = StreamingModel.Config.read(
                     new File(dir, name + ".json"), wakeModel.outputCols, DEFAULT_WAKE_WINDOW, DEFAULT_CUTOFF);
             baseThreshold = cfg.cutoff;
-            if (cfg.cutoffFromJson) scoreThreshold = baseThreshold;
+            baseWindow = cfg.windowSize;
             positiveOutputIdx = cfg.positiveIdx;
-            scoreWindow = new StreamingModel.ScoreWindow(cfg.windowSize);
+            applySensitivity();
 
             Log.i(TAG, "loaded " + modelName + " " + wakeModel.describe()
                     + " window=" + cfg.windowSize
@@ -139,12 +167,24 @@ public class WakeWordDetector {
             modelStatus = ModelStatus.LOADED;
 
             loadVadModel(dir);
+            stepFrames = cfg.stepFrames;
+            loadVerifier(cfg.wakeWord.isEmpty() ? VoiceEngine.phraseOf(name) : cfg.wakeWord);
         } catch (Exception e) {
             Log.e(TAG, "failed to load " + modelName, e);
             closeModel();
             modelStatus = ModelStatus.LOAD_ERROR;
         }
         return modelStatus;
+    }
+
+    // detection works without it so a failure only costs the second look
+    private void loadVerifier(String wakeWord) {
+        try {
+            verifier = WakeVerifier.load(context, wakeWord, StreamingModel.PRE_ROLL_FRAMES * stepFrames);
+            Log.i(TAG, "verifier " + (verifier != null ? "used" : "not trained") + " for " + wakeWord + " step=" + stepFrames);
+        } catch (Exception e) {
+            Log.e(TAG, "failed to load the wake verifier", e);
+        }
     }
 
     private void loadVadModel(File dir) {
@@ -178,11 +218,16 @@ public class WakeWordDetector {
             wakeModel.close();
             wakeModel = null;
         }
-        scoreWindow = null;
+        rule = null;
         baseThreshold = DEFAULT_CUTOFF;
         positiveOutputIdx = 0;
         wakeIgnoreWindows = -MIN_SLICES_BEFORE_DETECTION;
         lastRawScore = 0f;
+        stepFrames = 1;
+        if (verifier != null) {
+            verifier.close();
+            verifier = null;
+        }
         closeVadModel();
         modelStatus = ModelStatus.NOT_LOADED;
     }
@@ -204,9 +249,16 @@ public class WakeWordDetector {
 
     // maps the 0..100 slider around the published cutoff where 50 is the cutoff
     // itself and 100 or 0 move it 0.4 towards more or less sensitive
-    public void setSensitivity(int sensitivity) {
-        float delta = (50 - sensitivity) / 100f * 0.8f;
-        scoreThreshold = Math.max(0.01f, Math.min(0.99f, baseThreshold + delta));
+    public synchronized void setSensitivity(int value) {
+        if (value == sensitivity) return;
+        sensitivity = value;
+        if (rule != null) applySensitivity();
+    }
+
+    // callers hold the lock
+    private void applySensitivity() {
+        rule = new WakeRule(baseThreshold, baseWindow, sensitivity);
+        scoreThreshold = rule.cutoff;
     }
 
     public void setCooldown(int seconds) {
@@ -277,10 +329,23 @@ public class WakeWordDetector {
 
     public boolean isRunning() { return running.get(); }
 
+    // true while the mic failed several times in a row. always false once stopped
+    public boolean isMicLost() { return micLost; }
+
+    private void setMicLost(boolean lost) {
+        if (micLost == lost) return;
+        micLost = lost;
+        callback.onMicStateChanged();
+    }
+
     public void onDestroy() {
         stopAndWait();
         synchronized (this) {
             closeModel();
+            if (frontend != null) {
+                frontend.close();
+                frontend = null;
+            }
         }
         executor.shutdownNow();
     }
@@ -323,70 +388,118 @@ public class WakeWordDetector {
     }
 
     private void listenLoop(long session, CountDownLatch latch) {
+        try {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "could not raise the thread priority", e);
+        }
+        try {
+            MicHealth mic = new MicHealth();
+            long retryMs = 0L;
+            // the mic can go away at any time when the audio server restarts or another app
+            // takes it so it is opened again until the session is stopped
+            while (isCurrentSession(session)) {
+                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    Log.e(TAG, "RECORD_AUDIO permission not granted");
+                    return;
+                }
+                long openedAt = SystemClock.elapsedRealtime();
+                if (!recordUntilError(session, mic)) return;
+                if (!isCurrentSession(session)) return;
+                if (mic.onFailure()) setMicLost(true);
+                retryMs = nextRetryMs(retryMs, SystemClock.elapsedRealtime() - openedAt);
+                Log.w(TAG, "microphone lost, trying again in " + retryMs + " ms");
+                if (!pauseBeforeRetry(session, retryMs)) return;
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "listen loop error", e);
+        } finally {
+            // only clear the flag if no newer session took over
+            if (session == sessionId.get()) running.compareAndSet(true, false);
+            latch.countDown();
+            setMicLost(false);
+        }
+    }
+
+    // doubles up to the maximum and starts over once the mic worked for a while
+    static long nextRetryMs(long lastRetryMs, long recordedMs) {
+        if (lastRetryMs <= 0L || recordedMs >= RETRY_RESET_MS) return RETRY_MIN_MS;
+        return Math.min(lastRetryMs * 2, RETRY_MAX_MS);
+    }
+
+    // short naps so a stop is noticed well within the shutdown timeout
+    private boolean pauseBeforeRetry(long session, long ms) {
+        long until = SystemClock.elapsedRealtime() + ms;
+        while (SystemClock.elapsedRealtime() < until) {
+            if (!isCurrentSession(session)) return false;
+            try {
+                Thread.sleep(100L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return isCurrentSession(session);
+    }
+
+    // runs the models on the mic until the session ends or the mic fails
+    // false when the model itself is unusable and another try makes no sense
+    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
+    private boolean recordUntilError(long session, MicHealth mic) {
         AudioRecord recorder = null;
         try {
-            if (!isCurrentSession(session)) return;
-            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                Log.e(TAG, "RECORD_AUDIO permission not granted");
-                return;
-            }
-
             recorder = Mic.open(CHUNK_BYTES);
             if (recorder == null) {
                 Log.e(TAG, "AudioRecord init failed");
-                return;
+                return true;
             }
 
             activeRecorder.set(recorder);
             recorder.startRecording();
-            if (!prepareSession()) return;
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                Log.e(TAG, "AudioRecord did not start");
+                return true;
+            }
+            if (!prepareSession()) return false;
             PcmRing stale = preRoll;
             if (stale != null) stale.clear();
 
-            FeatureFrontend frontend = new NativeFeatureFrontend();
             byte[] buf = new byte[CHUNK_BYTES];
-            try {
-                while (isCurrentSession(session)) {
-                    int read;
-                    try {
-                        read = recorder.read(buf, 0, CHUNK_BYTES);
-                    } catch (IllegalStateException e) {
-                        break;
-                    }
-                    if (read < 0) {
-                        Log.e(TAG, "read error: " + read);
-                        break;
-                    }
-                    if (read == 0) continue;
-                    PcmRing ring = preRoll;
-                    if (ring != null) ring.write(buf, read);
-
-                    boolean wake;
-                    synchronized (this) {
-                        // recheck under the lock since a destroy may have closed the model
-                        if (!isCurrentSession(session)) break;
-                        wakePending = false;
-                        chunkActive = !lowPowerMode || quietGate.update(calculateRms(buf, read));
-                        frontend.feed(buf, read, this::processFrame);
-                        wake = wakePending;
-                    }
-                    if (wake) callback.onWakeDetected();
+            while (isCurrentSession(session)) {
+                int read = recorder.read(buf, 0, CHUNK_BYTES);
+                // a blocking read only comes back empty once the recorder stopped
+                if (read <= 0) {
+                    if (isCurrentSession(session)) Log.e(TAG, "read error: " + read);
+                    break;
                 }
-            } finally {
-                frontend.close();
-            }
+                if (mic.onChunk()) setMicLost(false);
+                PcmRing ring = preRoll;
+                if (ring != null) ring.write(buf, read);
 
-            try { recorder.stop(); } catch (Exception ignored) {}
-        } catch (Exception e) {
-            Log.e(TAG, "listen loop error", e);
+                boolean wake;
+                synchronized (this) {
+                    // recheck under the lock since a destroy may have closed the model
+                    if (!isCurrentSession(session)) break;
+                    wakePending = false;
+                    float rms = calculateRms(buf, read);
+                    roomLevel.update(rms);
+                    chunkActive = !lowPowerMode || quietGate.update(rms);
+                    frontend.feed(buf, read, this::processFrame);
+                    wake = wakePending;
+                }
+                if (wake) callback.onWakeDetected();
+            }
+            return true;
+        } catch (IllegalStateException e) {
+            // also thrown by a missing native frontend which never gets better
+            Log.e(TAG, "recording failed", e);
+            return NativeMelExtractor.isAvailable();
         } finally {
             activeRecorder.compareAndSet(recorder, null);
             if (recorder != null) {
+                try { recorder.stop(); } catch (Exception ignored) {}
                 try { recorder.release(); } catch (Exception ignored) {}
             }
-            // only clear the flag if no newer session took over
-            if (session == sessionId.get()) running.compareAndSet(true, false);
-            latch.countDown();
         }
     }
 
@@ -411,20 +524,23 @@ public class WakeWordDetector {
             }
         }
 
+        if (frontend == null) frontend = new NativeFeatureFrontend();
+        framesToSkip = 0;
+        if (verifier != null) verifier.reset();
         wakeModel.resetStream();
-        scoreWindow.reset();
+        rule.reset();
         if (vadModel != null) {
             vadModel.resetStream();
             vadScoreWindow.reset();
         }
         vadDetected = false;
         quietGate.reset();
+        roomLevel.restart();
         chunkActive = true;
         debugMaxScore = 0f;
         debugInferCount = 0;
         wakeIgnoreWindows = -MIN_SLICES_BEFORE_DETECTION;
         lastRawScore = 0f;
-        lastTriggerAt = 0L;
         return true;
     }
 
@@ -433,10 +549,17 @@ public class WakeWordDetector {
         if (wakeModel == null || !wakeModel.hasInterpreter()) return;
 
         processVadFrame(melFrame);
+        if (verifier != null) verifier.push(melFrame);
 
         if (lastRawScore < scoreThreshold) {
             wakeIgnoreWindows = Math.min(wakeIgnoreWindows + 1, 0);
         }
+
+        if (framesToSkip > 0) {
+            framesToSkip--;
+            return;
+        }
+        framesToSkip = stepFrames - 1;
 
         if (!wakeModel.pushFrame(melFrame)) return;
 
@@ -458,12 +581,12 @@ public class WakeWordDetector {
     // true once the score triggered a wake
     private boolean onWakeScore(float rawScore) {
         lastRawScore = rawScore;
-        float avgScore = scoreWindow.add(rawScore);
+        float avgScore = rule.add(rawScore);
 
         if (BuildConfig.DEBUG) logScore(avgScore, rawScore);
         maybeBroadcastScore(avgScore);
 
-        if (avgScore < scoreThreshold || wakeIgnoreWindows < 0) return false;
+        if (!rule.accept(avgScore) || wakeIgnoreWindows < 0) return false;
         if (vadModel != null && vadModel.hasInterpreter() && !catchUpVad()) {
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "wake candidate blocked by VAD (score=" + String.format("%.3f", avgScore) + ")");
@@ -471,14 +594,35 @@ public class WakeWordDetector {
             return false;
         }
 
-        long now = System.currentTimeMillis();
-        if ((now - lastTriggerAt) < cooldownMs) return false;
+        long now = SystemClock.elapsedRealtime();
+        if (lastTriggerAt >= 0L && now - lastTriggerAt < cooldownMs) return false;
+        boolean strict = !roomLevel.standsOut();
+        if (verifier != null ? !verified(avgScore, strict) : strict && !rule.acceptStrict(avgScore)) {
+            return false;
+        }
         lastTriggerAt = now;
         Log.i(TAG, "wake word detected (score=" + String.format("%.3f", avgScore) + ")");
 
         resetProbabilities();
         wakePending = true;
         return true;
+    }
+
+    // the window that fired can lie behind the newest frame while put off windows are replayed
+    private boolean verified(float avgScore, boolean strict) {
+        float score;
+        try {
+            score = verifier.score(wakeModel.pendingWindows() * wakeModel.nFrames * stepFrames);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "wake verifier error", e);
+            return true;
+        }
+        if (score >= (strict ? WakeVerifier.STRICT_CUTOFF : WakeVerifier.CUTOFF)) return true;
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "wake candidate blocked by the verifier (score=" + String.format("%.3f", avgScore)
+                    + " verifier=" + String.format("%.2f", score) + " strict=" + strict + ")");
+        }
+        return false;
     }
 
     private void logScore(float avgScore, float rawScore) {
@@ -525,7 +669,7 @@ public class WakeWordDetector {
     }
 
     private void resetProbabilities() {
-        scoreWindow.reset();
+        rule.reset();
         wakeIgnoreWindows = -MIN_SLICES_BEFORE_DETECTION;
         lastRawScore = 0f;
     }
@@ -548,13 +692,19 @@ public class WakeWordDetector {
         return vadDetected;
     }
 
+    // the dc offset is taken out since a biased mic would lift the noise floor
+    // until speech no longer stands out
     public static float calculateRms(byte[] buf, int length) {
-        long sum = 0;
         int samples = length / 2;
+        if (samples == 0) return 0f;
+        long sum = 0;
+        long squares = 0;
         for (int i = 0; i < length - 1; i += 2) {
             short s = (short) (((buf[i + 1] & 0xFF) << 8) | (buf[i] & 0xFF));
-            sum += (long) s * s;
+            sum += s;
+            squares += (long) s * s;
         }
-        return samples == 0 ? 0f : (float) (Math.sqrt((double) sum / samples) / 32768.0);
+        double mean = (double) sum / samples;
+        return (float) (Math.sqrt(Math.max(0.0, (double) squares / samples - mean * mean)) / 32768.0);
     }
 }

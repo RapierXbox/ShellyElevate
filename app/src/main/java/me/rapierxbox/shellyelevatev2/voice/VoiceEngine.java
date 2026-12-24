@@ -251,7 +251,10 @@ public class VoiceEngine {
             }
 
             if (wakeDetector == null) {
-                wakeDetector = new WakeWordDetector(mApplicationContext, this::onWakeDetected);
+                wakeDetector = new WakeWordDetector(mApplicationContext, new WakeWordDetector.Callback() {
+                    @Override public void onWakeDetected() { VoiceEngine.this.onWakeDetected(); }
+                    @Override public void onMicStateChanged() { ApiHub.stateChanged(); }
+                });
                 wakeDetector.setLowPowerMode(lowPowerMode);
                 loadedModelName = "";
             }
@@ -727,6 +730,7 @@ public class VoiceEngine {
     // voice.state of protocol v1
     public String getProtocolState() {
         if (mode != Mode.OFF && micPermissionMissing) return "error";
+        if (mode != Mode.OFF && micLost()) return "error";
         if (SystemClock.elapsedRealtime() < errorUntil) return "error";
         switch (state) {
             case IDLE:       return "idle";
@@ -740,7 +744,14 @@ public class VoiceEngine {
     // why voice.state is error on the display side or null
     public String getProtocolError() {
         if (mode != Mode.OFF && micPermissionMissing) return "microphone permission missing";
+        if (mode != Mode.OFF && micLost()) return "microphone not available";
         return null;
+    }
+
+    // the wake word waits for a mic that does not open so nothing would ever be heard
+    private boolean micLost() {
+        WakeWordDetector det = wakeDetector;
+        return state == State.IDLE && det != null && det.isMicLost();
     }
 
     public void setLowPowerMode(boolean low) {

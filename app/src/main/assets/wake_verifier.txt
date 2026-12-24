@@ -1,0 +1,12 @@
+wake_verifier.tflite checks what the wake word models let through
+trained only on audio that may be redistributed
+
+yodas2 german part, espnet, cc by 4.0
+multilingual librispeech german dev, facebook, cc by 4.0
+librispeech train clean 100 and dev other, openslr, cc by 4.0
+common voice 17 german dev and train, mozilla, cc0
+voxpopuli german train, facebook, cc0
+okay nabu wake word collective, rhasspy, cc0
+wakeword benchmark alexa recordings, picovoice, apache 2.0
+synthetic wakeword alexa hey_jarvis and hey_mycroft, openvoiceos, cc by 4.0
+speech made with the piper voices libritts_r vctk and mls, cc by 4.0, and arctic
