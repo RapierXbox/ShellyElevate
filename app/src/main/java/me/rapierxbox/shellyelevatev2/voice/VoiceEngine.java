@@ -392,7 +392,10 @@ public class VoiceEngine {
         Log.i(TAG, "wake detected, starting session");
         WakeWordDetector det = wakeDetector;
         byte[] preRoll = det != null ? det.takePreRoll() : null;
-        if (det != null) det.stop();
+        // Do not stop the detector here: captureAndStream releases it only after its own capture
+        // stream is open, so the mic input is never left with zero clients across the handoff.
+        // onWakeDetected runs on the detector's thread and startSession sets LISTENING before it
+        // returns, so the detector cannot re-trigger in the meantime.
         mainHandler.post(() -> mScreenSaverManager.stopScreenSaver());
         if (mSharedPreferences.getBoolean(SP_VOICE_WAKE_SOUND_ENABLED, true)) {
             wakeToneEndsAt = SystemClock.elapsedRealtime() + WAKE_TONE_GUARD_MS;
@@ -810,10 +813,7 @@ public class VoiceEngine {
 
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     private void captureAndStream(long session) {
-        // the mic is exclusive so the detector has to let go first
-        // a wake already called stop so isRunning is false while its loop still holds the recorder
         WakeWordDetector det = wakeDetector;
-        if (det != null) det.stopAndWait();
 
         AudioRecord recorder = null;
         boolean micFailed = false;
@@ -829,6 +829,13 @@ public class VoiceEngine {
             }
 
             recorder.startRecording();
+            // Release the wake detector only now that our capture stream is live, so the mic
+            // input never drops to zero clients. The detector used to be stopped before this on
+            // the assumption that the mic is exclusive; it is not — two MIC AudioRecords coexist
+            // (verified on the X2i's Rockchip HAL and the legacy MediaTek HAL). On the X2i,
+            // closing the last client tore down the capture AEC/denoise filter and the reopen
+            // mangled the first ~second of the command.
+            if (det != null) det.stopAndWait();
             byte[] buf = new byte[CHUNK_BYTES];
             boolean soundEnabled = mSharedPreferences.getBoolean(SP_VOICE_WAKE_SOUND_ENABLED, true);
 
