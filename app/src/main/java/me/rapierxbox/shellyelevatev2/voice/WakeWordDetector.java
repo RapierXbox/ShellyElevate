@@ -41,6 +41,7 @@ public class WakeWordDetector {
     // waits between tries to get a lost mic back
     static final long RETRY_MIN_MS = 1_000L;
     static final long RETRY_MAX_MS = 30_000L;
+    static final long RETRY_RESET_MS = 5_000L;
     private static final int PRE_ROLL_BYTES = 2 * NativeMelExtractor.SAMPLE_RATE * 2;
     private static final long SCORE_BROADCAST_INTERVAL_MS = 50L;
     private static final int MIN_SLICES_BEFORE_DETECTION = 100;
@@ -422,7 +423,7 @@ public class WakeWordDetector {
 
     // doubles up to the maximum and starts over once the mic worked for a while
     static long nextRetryMs(long lastRetryMs, long recordedMs) {
-        if (lastRetryMs <= 0L || recordedMs >= RETRY_MAX_MS) return RETRY_MIN_MS;
+        if (lastRetryMs <= 0L || recordedMs >= RETRY_RESET_MS) return RETRY_MIN_MS;
         return Math.min(lastRetryMs * 2, RETRY_MAX_MS);
     }
 

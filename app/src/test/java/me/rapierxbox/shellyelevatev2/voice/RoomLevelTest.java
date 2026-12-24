@@ -53,4 +53,14 @@ public class RoomLevelTest {
         feed(room, 0f, 50);
         assertFalse(room.standsOut());
     }
+
+    @Test
+    public void emptyChunksDoNotPullTheLevelDown() {
+        RoomLevel room = new RoomLevel();
+        feed(room, 0.002f, 100);
+        room.restart();
+        feed(room, 0f, 10);
+        feed(room, 0.004f, 5);
+        assertFalse(room.standsOut());
+    }
 }

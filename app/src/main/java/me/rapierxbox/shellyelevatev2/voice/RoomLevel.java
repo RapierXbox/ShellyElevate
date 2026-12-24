@@ -34,6 +34,8 @@ final class RoomLevel {
         rms[next] = value;
         usual[next] = level;
         next = (next + 1) % RECENT_CHUNKS;
+        // no room is that quiet. some mics start with empty chunks
+        if (value < MIN_LEVEL && level >= MIN_LEVEL) return;
         level += (value - level) * (value < level ? FALL : RISE);
     }
 

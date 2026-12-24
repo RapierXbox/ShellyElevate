@@ -54,5 +54,6 @@ public class WakeRuleTest {
         assertTrue(rule.accept(0.92f));
         assertFalse(rule.acceptStrict(0.92f));
         assertTrue(rule.acceptStrict(0.96f));
+        assertTrue(new WakeRule(0.97f, 5, 0).acceptStrict(0.99f));
     }
 }

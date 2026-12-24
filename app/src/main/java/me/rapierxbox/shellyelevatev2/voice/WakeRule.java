@@ -28,8 +28,9 @@ final class WakeRule {
 
     boolean accept(float average) { return average >= cutoff; }
 
-    // half way from the cutoff to a perfect score
-    boolean acceptStrict(float average) { return average >= (cutoff + 1f) / 2f; }
+    // half way from the cutoff to a perfect score. never above the maximum cutoff since the
+    // output of a model ends just below 1
+    boolean acceptStrict(float average) { return average >= Math.min(MAX_CUTOFF, (cutoff + 1f) / 2f); }
 
     void reset() { window.reset(); }
 }

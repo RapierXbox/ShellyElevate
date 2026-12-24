@@ -18,6 +18,6 @@ public class WakeWordDetectorTest {
     @Test
     public void micRetryStartsOverAfterAWorkingMic() {
         assertEquals(WakeWordDetector.RETRY_MIN_MS,
-                WakeWordDetector.nextRetryMs(WakeWordDetector.RETRY_MAX_MS, WakeWordDetector.RETRY_MAX_MS));
+                WakeWordDetector.nextRetryMs(WakeWordDetector.RETRY_MAX_MS, WakeWordDetector.RETRY_RESET_MS));
     }
 }
