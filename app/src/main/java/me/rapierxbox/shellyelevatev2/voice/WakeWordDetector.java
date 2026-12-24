@@ -107,6 +107,8 @@ public class WakeWordDetector {
     // low power pauses the models while the room is quiet
     private final QuietGate quietGate = new QuietGate();
     private boolean chunkActive = true;
+    // a sound that is no louder than the room usually is needs a clearer match
+    private final RoomLevel roomLevel = new RoomLevel();
     // monotonic so a clock sync can not stretch the cooldown. negative before the first wake
     // kept over a restart since every wake stops the loop for the voice session
     private long lastTriggerAt = -1L;
@@ -478,7 +480,9 @@ public class WakeWordDetector {
                     // recheck under the lock since a destroy may have closed the model
                     if (!isCurrentSession(session)) break;
                     wakePending = false;
-                    chunkActive = !lowPowerMode || quietGate.update(calculateRms(buf, read));
+                    float rms = calculateRms(buf, read);
+                    roomLevel.update(rms);
+                    chunkActive = !lowPowerMode || quietGate.update(rms);
                     frontend.feed(buf, read, this::processFrame);
                     wake = wakePending;
                 }
@@ -530,6 +534,7 @@ public class WakeWordDetector {
         }
         vadDetected = false;
         quietGate.reset();
+        roomLevel.restart();
         chunkActive = true;
         debugMaxScore = 0f;
         debugInferCount = 0;
@@ -590,7 +595,10 @@ public class WakeWordDetector {
 
         long now = SystemClock.elapsedRealtime();
         if (lastTriggerAt >= 0L && now - lastTriggerAt < cooldownMs) return false;
-        if (verifier != null && !verified(avgScore)) return false;
+        boolean strict = !roomLevel.standsOut();
+        if (verifier != null ? !verified(avgScore, strict) : strict && !rule.acceptStrict(avgScore)) {
+            return false;
+        }
         lastTriggerAt = now;
         Log.i(TAG, "wake word detected (score=" + String.format("%.3f", avgScore) + ")");
 
@@ -600,7 +608,7 @@ public class WakeWordDetector {
     }
 
     // the window that fired can lie behind the newest frame while put off windows are replayed
-    private boolean verified(float avgScore) {
+    private boolean verified(float avgScore, boolean strict) {
         float score;
         try {
             score = verifier.score(wakeModel.pendingWindows() * wakeModel.nFrames * stepFrames);
@@ -608,10 +616,10 @@ public class WakeWordDetector {
             Log.e(TAG, "wake verifier error", e);
             return true;
         }
-        if (score >= WakeVerifier.CUTOFF) return true;
+        if (score >= (strict ? WakeVerifier.STRICT_CUTOFF : WakeVerifier.CUTOFF)) return true;
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "wake candidate blocked by the verifier (score=" + String.format("%.3f", avgScore)
-                    + " verifier=" + String.format("%.2f", score) + ")");
+                    + " verifier=" + String.format("%.2f", score) + " strict=" + strict + ")");
         }
         return false;
     }

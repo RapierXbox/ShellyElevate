@@ -47,4 +47,12 @@ public class WakeRuleTest {
         assertTrue(rule().accept(0.98f));
         assertFalse(rule().accept(0.96f));
     }
+
+    @Test
+    public void strictAsksForHalfTheWayToAPerfectScore() {
+        WakeRule rule = new WakeRule(0.9f, 5, 50);
+        assertTrue(rule.accept(0.92f));
+        assertFalse(rule.acceptStrict(0.92f));
+        assertTrue(rule.acceptStrict(0.96f));
+    }
 }

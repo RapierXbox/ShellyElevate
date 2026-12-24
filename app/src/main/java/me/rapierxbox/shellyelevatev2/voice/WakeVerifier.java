@@ -25,6 +25,8 @@ final class WakeVerifier {
     static final int FRAMES = 160;
     // logit from which a candidate counts
     static final float CUTOFF = 0.5f;
+    // for a sound that does not stand out from the room. see RoomLevel
+    static final float STRICT_CUTOFF = 2.5f;
     // the outputs of the model in order
     private static final String[] WORDS = {"alexa", "hey jarvis", "okay nabu", "hey mycroft"};
 

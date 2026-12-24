@@ -28,5 +28,8 @@ final class WakeRule {
 
     boolean accept(float average) { return average >= cutoff; }
 
+    // half way from the cutoff to a perfect score
+    boolean acceptStrict(float average) { return average >= (cutoff + 1f) / 2f; }
+
     void reset() { window.reset(); }
 }
