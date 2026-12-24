@@ -54,6 +54,7 @@ import me.rapierxbox.shellyelevatev2.screensavers.ScreenSaverManager;
 import me.rapierxbox.shellyelevatev2.settings.SettingsChangeTracker;
 import me.rapierxbox.shellyelevatev2.stes.StesProtocolHandler;
 import me.rapierxbox.shellyelevatev2.switcher.AppCatalog;
+import me.rapierxbox.shellyelevatev2.voice.ThinkingSounds;
 import me.rapierxbox.shellyelevatev2.voice.VoiceEngine;
 import me.rapierxbox.shellyelevatev2.voice.speaker.SpeakerRecognizer;
 
@@ -154,6 +155,7 @@ public class ShellyElevateApplication extends Application {
         mSharedPreferences = getSharedPreferences(SHARED_PREFERENCES_NAME, MODE_PRIVATE);
         // keys of the removed esphome proxy and token satellite. before any manager reads them
         RemovedSettings.clear(mSharedPreferences);
+        ThinkingSounds.keepUploadedFile(mSharedPreferences);
         // seeds the api id before the mqtt id can be renamed
         ApiInfo.deviceId();
         // reports settings changes from every writer to the v1 api

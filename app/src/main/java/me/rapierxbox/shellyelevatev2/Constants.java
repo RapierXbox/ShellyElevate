@@ -115,7 +115,9 @@ public final class Constants {
     public static final String SP_VOICE_WAKE_EXPERIMENTAL_MODELS = "voiceWakeExperimentalModels";
     public static final String SP_VOICE_ASSISTANT_MUTED = "voiceAssistantMuted";
     public static final String SP_VOICE_THINKING_SOUND = "voiceThinkingSound";
+    public static final String SP_VOICE_THINKING_SOUND_SOURCE = "voiceThinkingSoundSource"; // a ThinkingSounds id
     public static final String SP_VOICE_THINKING_SOUND_FILE = "voiceThinkingSoundFile";
+    public static final String SP_VOICE_THINKING_SPEECH_FILE = "voiceThinkingSpeechFile"; // zip of short clips
     public static final String SP_VOICE_THINKING_SOUND_LOOP = "voiceThinkingSoundLoop";
     public static final String SP_VOICE_THINKING_SOUND_PITCH = "voiceThinkingSoundPitch"; // 0..50 percent
     public static final String SP_VOICE_THINKING_SOUND_VOLUME = "voiceThinkingSoundVolume"; // 0..100 percent

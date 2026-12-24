@@ -15,3 +15,4 @@ gradlew text eol=lf
 *.webp binary
 *.png binary
 *.tflite binary
+*.ogg binary

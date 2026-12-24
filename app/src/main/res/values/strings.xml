@@ -257,7 +257,9 @@
     <string name="plus_minus_percent">± %1$d %%</string>
     <string name="voice_thinking_sound">Thinking sound</string>
     <string name="voice_thinking_file">Sound: %1$s</string>
-    <string name="voice_thinking_no_file">No sound yet. Upload one in the Shelly Elevate panel in Home Assistant under Settings</string>
+    <string name="voice_thinking_no_file">No sound yet so Bubbles plays. Upload one in the Shelly Elevate panel in Home Assistant under Settings</string>
+    <string name="voice_thinking_source">Sound</string>
+    <string name="voice_thinking_no_speech">No clips yet so Bubbles plays. Generate them in the Shelly Elevate panel in Home Assistant under Settings</string>
     <string name="voice_thinking_loop">Loop until the answer</string>
     <string name="voice_thinking_pitch">Pitch variation</string>
     <string name="voice_thinking_volume">Volume</string>

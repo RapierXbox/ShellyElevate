@@ -44,6 +44,7 @@ import me.rapierxbox.shellyelevatev2.display.DisplayModule;
 import me.rapierxbox.shellyelevatev2.display.DisplayModuleRegistry;
 import me.rapierxbox.shellyelevatev2.display.options.ModuleOption;
 import me.rapierxbox.shellyelevatev2.helper.AudioOutput;
+import me.rapierxbox.shellyelevatev2.voice.ThinkingSounds;
 import me.rapierxbox.shellyelevatev2.voice.speaker.SpeakerModels;
 
 // every user setting the app keeps in the ShellyElevateV2 prefs with its type and default
@@ -251,12 +252,24 @@ public final class SettingsRegistry {
         add(m, bool(Constants.SP_VOICE_THINKING_SOUND, false, CATEGORY_VOICE, "Thinking sound")
                 .visibleIf(voiceOn));
         SettingDef.Condition thinkingOn = eq(Constants.SP_VOICE_THINKING_SOUND, true);
+        List<SettingDef.Option> thinkingSources = new ArrayList<>();
+        for (Map.Entry<String, String> e : ThinkingSounds.labels().entrySet()) {
+            thinkingSources.add(new SettingDef.Option(e.getKey(), e.getValue()));
+        }
+        add(m, new SettingDef.Builder(Constants.SP_VOICE_THINKING_SOUND_SOURCE, TYPE_ENUM, ThinkingSounds.DEFAULT,
+                CATEGORY_VOICE, "Sound").options(thinkingSources).visibleIf(voiceOn, thinkingOn));
         add(m, string(Constants.SP_VOICE_THINKING_SOUND_FILE, "", CATEGORY_VOICE, "Thinking sound file")
-                .file("audio/*").visibleIf(voiceOn, thinkingOn));
+                .file("audio/*").visibleIf(voiceOn, thinkingOn,
+                        eq(Constants.SP_VOICE_THINKING_SOUND_SOURCE, ThinkingSounds.SOURCE_FILE)));
+        add(m, string(Constants.SP_VOICE_THINKING_SPEECH_FILE, "", CATEGORY_VOICE, "Spoken fillers")
+                .description("Short clips like ähm or one second, made with a Home Assistant voice")
+                .file("application/zip,.zip").visibleIf(voiceOn, thinkingOn,
+                        eq(Constants.SP_VOICE_THINKING_SOUND_SOURCE, ThinkingSounds.SOURCE_SPEECH)));
         add(m, bool(Constants.SP_VOICE_THINKING_SOUND_LOOP, true, CATEGORY_VOICE, "Loop thinking sound")
                 .visibleIf(voiceOn, thinkingOn));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_PITCH, 10, CATEGORY_VOICE, "Thinking sound pitch variation")
-                .range(0, 50).unit("%").visibleIf(voiceOn, thinkingOn));
+                .range(0, 50).unit("%").visibleIf(voiceOn, thinkingOn,
+                        ne(Constants.SP_VOICE_THINKING_SOUND_SOURCE, ThinkingSounds.SOURCE_SPEECH)));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_VOLUME, 100, CATEGORY_VOICE, "Thinking sound volume")
                 .range(0, 100).unit("%").visibleIf(voiceOn, thinkingOn));
         add(m, integer(Constants.SP_VOICE_THINKING_SOUND_FADE_IN, 0, CATEGORY_VOICE, "Thinking sound fade in")

@@ -44,6 +44,7 @@ import me.rapierxbox.shellyelevatev2.Constants.*
 import me.rapierxbox.shellyelevatev2.ShellyElevateApplication.*
 import me.rapierxbox.shellyelevatev2.helper.ThermalZoneReader
 import me.rapierxbox.shellyelevatev2.api.ApiInfo
+import me.rapierxbox.shellyelevatev2.voice.ThinkingSounds
 import me.rapierxbox.shellyelevatev2.voice.VoiceEngine
 import me.rapierxbox.shellyelevatev2.voice.WakeWordDetector
 import me.rapierxbox.shellyelevatev2.voice.WakeWordModel
@@ -654,6 +655,7 @@ class SettingsFragment : Fragment() {
             getString(R.string.speaker_id_model_fast),
             getString(R.string.speaker_id_model_balanced),
             getString(R.string.speaker_id_model_accurate)))
+        b.voiceThinkingSource.adapter = spinnerAdapter(ThinkingSounds.labels().values.toList())
         b.audioOutput.adapter = spinnerAdapter(listOf(
             getString(R.string.audio_output_auto),
             getString(R.string.audio_output_builtin),
@@ -704,7 +706,13 @@ class SettingsFragment : Fragment() {
             +SwitchPref(b.voiceThinkingSound, SP_VOICE_THINKING_SOUND, false)
             row(SP_VOICE_THINKING_SOUND, b.voiceThinkingSound)
             parent(b.voiceThinkingSound)
-            row(SP_VOICE_THINKING_SOUND_LOOP, b.voiceThinkingOptions, b.voiceThinkingLoop)
+            row(SP_VOICE_THINKING_SOUND_SOURCE, b.voiceThinkingOptions)
+            +SpinnerIdPref(b.voiceThinkingSource, SP_VOICE_THINKING_SOUND_SOURCE,
+                ThinkingSounds.labels().keys.toList(), ThinkingSounds.DEFAULT)
+            parent(b.voiceThinkingSource)
+            row(SP_VOICE_THINKING_SOUND_FILE, b.voiceThinkingFile)
+            row(SP_VOICE_THINKING_SPEECH_FILE, b.voiceThinkingSpeech)
+            row(SP_VOICE_THINKING_SOUND_LOOP, b.voiceThinkingLoop)
             row(SP_VOICE_THINKING_SOUND_PITCH, b.voiceThinkingPitchLayout)
             row(SP_VOICE_THINKING_SOUND_VOLUME, b.voiceThinkingVolumeLayout)
             row(SP_VOICE_THINKING_SOUND_FADE_IN, b.voiceThinkingFadeInLayout)
@@ -739,6 +747,9 @@ class SettingsFragment : Fragment() {
         val thinkingFile = mSharedPreferences.getString(SP_VOICE_THINKING_SOUND_FILE, "").orEmpty()
         b.voiceThinkingFile.text = if (thinkingFile.isEmpty()) getString(R.string.voice_thinking_no_file)
             else getString(R.string.voice_thinking_file, thinkingFile)
+        val speechFile = mSharedPreferences.getString(SP_VOICE_THINKING_SPEECH_FILE, "").orEmpty()
+        b.voiceThinkingSpeech.text = if (speechFile.isEmpty()) getString(R.string.voice_thinking_no_speech)
+            else getString(R.string.voice_thinking_file, speechFile)
 
         selectedModelName = mSharedPreferences.getString(SP_VOICE_WAKE_MODEL_NAME, "") ?: ""
         storedModelName = selectedModelName

@@ -46,6 +46,7 @@ import me.rapierxbox.shellyelevatev2.helper.AppUpdater;
 import me.rapierxbox.shellyelevatev2.helper.RebootHelper;
 import me.rapierxbox.shellyelevatev2.settings.SettingDef;
 import me.rapierxbox.shellyelevatev2.settings.SettingsRegistry;
+import me.rapierxbox.shellyelevatev2.voice.ThinkingSounds;
 
 // the commands of protocol-v1 section 6 that map onto existing managers
 // voice and media register their own commands
@@ -252,6 +253,8 @@ public final class CoreCommands {
             name = given.isEmpty() ? "file" : given.substring(0, Math.min(64, given.length()));
         }
         mSharedPreferences.edit().putString(key, name).apply();
+        // a profile from before there was a choice brings only the file
+        ThinkingSounds.keepUploadedFile(mSharedPreferences);
         SettingsParser.dispatchChanges(new JSONObject().put(key, name));
         LocalBroadcastManager.getInstance(mApplicationContext).sendBroadcast(new Intent(INTENT_SETTINGS_CHANGED));
         return new JSONObject().put("name", name);
