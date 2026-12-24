@@ -361,13 +361,17 @@ final class StreamingModel {
     }
 
     static Interpreter buildInterpreter(File file) throws IOException {
+        return buildInterpreter(mapFile(file));
+    }
+
+    static Interpreter buildInterpreter(ByteBuffer model) {
         Interpreter.Options opts = new Interpreter.Options().setNumThreads(1);
         // plain cpu kernels only (#105)
         // xnnpack aarch32 qs8 gemm segfaults on the 32 bit wall displays
         // (x2 pegasus and gen1 stargate) as soon as a model runs on live audio
         // nnapi leaked a thread per inference on these socs and litert 2 no longer has it
         opts.setUseXNNPACK(false);
-        return new Interpreter(mapFile(file), opts);
+        return new Interpreter(model, opts);
     }
 
     private static MappedByteBuffer mapFile(File file) throws IOException {
@@ -407,10 +411,21 @@ final class StreamingModel {
         float cutoff;
         boolean cutoffFromJson;
         int positiveIdx;
+        // feature frames of 10 ms the model wants to move on by
+        int stepFrames = 1;
+        // empty when the json has none
+        String wakeWord = "";
 
         private Config(int defaultWindow, float defaultCutoff) {
             windowSize = defaultWindow;
             cutoff = defaultCutoff;
+        }
+
+        // the first generation of esphome models was trained on a feature row every 20 ms
+        // and says so only by its version. at 10 ms they miss words and fire twice as often
+        static int stepFrames(int version, int stepMs) {
+            if (stepMs <= 0) stepMs = version <= 1 ? 20 : 10;
+            return Math.max(1, Math.round(stepMs / 10f));
         }
 
         // a parse error keeps whatever was read before it
@@ -439,6 +454,9 @@ final class StreamingModel {
                     cfg.cutoff = (float) micro.getDouble("probability_cutoff");
                     cfg.cutoffFromJson = true;
                 }
+
+                cfg.stepFrames = stepFrames(json.optInt("version", 2), micro.optInt("feature_step_size", 0));
+                cfg.wakeWord = json.optString("wake_word", "");
 
                 // tatertotterson models lack the mapping and effectively use index 0
                 if (json.has("class_mapping") && json.has("positive_output_class")) {

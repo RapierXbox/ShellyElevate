@@ -7,7 +7,8 @@ final class QuietGate {
     // about 6 db over the floor
     static final float RATIO = 2f;
     // below this nothing counts as sound even in a silent room
-    static final float MIN_RMS = 0.001f;
+    // the models still catch words at this level so it must not sit any higher
+    static final float MIN_RMS = 0.0005f;
     // chunks of 100 ms so two seconds
     static final int HANGOVER_CHUNKS = 20;
     // the floor drops fast and rises over about five seconds

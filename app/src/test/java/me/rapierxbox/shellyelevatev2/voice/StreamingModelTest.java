@@ -76,6 +76,17 @@ public class StreamingModelTest {
     }
 
     @Test
+    public void firstGenerationModelsStepTwentyMs() {
+        assertEquals(2, StreamingModel.Config.stepFrames(1, 0));
+        assertEquals(1, StreamingModel.Config.stepFrames(2, 0));
+        assertEquals(1, StreamingModel.Config.stepFrames(2, 10));
+        assertEquals(2, StreamingModel.Config.stepFrames(2, 20));
+        // the json wins over the version
+        assertEquals(1, StreamingModel.Config.stepFrames(1, 10));
+        assertEquals(1, StreamingModel.Config.stepFrames(2, 1));
+    }
+
+    @Test
     public void scoreWindowNeverEmpty() {
         StreamingModel.ScoreWindow window = new StreamingModel.ScoreWindow(0);
         assertEquals(0.3f, window.add(0.3f), EPS);
