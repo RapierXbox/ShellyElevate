@@ -97,7 +97,7 @@ final class ThinkingSound {
 
     private void load() {
         if (player != null || !mSharedPreferences.getBoolean(SP_VOICE_THINKING_SOUND, false)) return;
-        MediaPlayer p = new MediaPlayer();
+        MediaPlayer p = AudioOutput.voicePlayer();
         try {
             p.setAudioStreamType(AudioManager.STREAM_MUSIC);
             if (!setSource(p)) { p.release(); return; }

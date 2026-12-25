@@ -35,6 +35,7 @@ import me.rapierxbox.shellyelevatev2.api.MediaCommands;
 import me.rapierxbox.shellyelevatev2.api.SpeakerCommands;
 import me.rapierxbox.shellyelevatev2.display.DisplayController;
 import me.rapierxbox.shellyelevatev2.display.DisplayModuleRegistry;
+import me.rapierxbox.shellyelevatev2.helper.AudioOutput;
 import me.rapierxbox.shellyelevatev2.helper.AdbHelper;
 import me.rapierxbox.shellyelevatev2.helper.ButtonHandler;
 import me.rapierxbox.shellyelevatev2.helper.DeviceHelper;
@@ -156,10 +157,12 @@ public class ShellyElevateApplication extends Application {
         // keys of the removed esphome proxy and token satellite. before any manager reads them
         RemovedSettings.clear(mSharedPreferences);
         ThinkingSounds.keepUploadedFile(mSharedPreferences);
+        ThinkingSounds.clearRemoved(mSharedPreferences);
         // seeds the api id before the mqtt id can be renamed
         ApiInfo.deviceId();
         // reports settings changes from every writer to the v1 api
         SettingsChangeTracker.start(mSharedPreferences);
+        AudioOutput.start();
         warmUpWebViewProvider();
 
         DeviceModel deviceModel = DeviceModel.getReportedDevice();

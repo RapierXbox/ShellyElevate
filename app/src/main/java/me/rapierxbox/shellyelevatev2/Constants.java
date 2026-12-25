@@ -23,6 +23,7 @@ public final class Constants {
     // media prefs
     public static final String SP_MEDIA_ENABLED = "mediaEnabled";
     public static final String SP_AUDIO_OUTPUT = "audioOutput"; // auto builtin or split
+    public static final String SP_AUDIO_BOOST = "audioBoost"; // decibels on the display speaker
     // 0..100 percent of the built-in speaker volume and only used by the split output
     public static final String SP_ANNOUNCE_VOLUME = "announceVolume";
     public static final String SP_VOICE_REPLY_VOLUME = "voiceReplyVolume";
@@ -109,6 +110,7 @@ public final class Constants {
     public static final String SP_VOICE_WAKE_ENABLED = "voiceWakeEnabled";
     public static final String SP_VOICE_WAKE_MODEL_NAME = "voiceWakeModelName";
     public static final String SP_VOICE_WAKE_SOUND_ENABLED = "voiceWakeSoundEnabled";
+    public static final String SP_VOICE_WAKE_SOUND_FILE = "voiceWakeSoundFile"; // empty plays the built in tone
     public static final String SP_VOICE_WAKE_SENSITIVITY    = "voiceWakeSensitivity"; // 0..100 where 50 is the published model cutoff
     public static final String SP_VOICE_SCORE_BAR_ENABLED   = "voiceScoreBarEnabled";
     public static final String SP_VOICE_WAKE_COOLDOWN_SEC   = "voiceWakeCooldownSec";

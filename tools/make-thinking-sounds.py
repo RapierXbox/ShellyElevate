@@ -74,32 +74,6 @@ def marimba():
     return echo(buf, 0.45, 0.22)
 
 
-def arcade():
-    buf = np.zeros(int(RATE * 3.84))
-    chords = [[57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67], [52, 55, 59, 64]]
-    for i in range(32):
-        n = chords[i // 8][[0, 1, 2, 3, 2, 1, 2, 3][i % 8]] + 12
-        x, f = t(0.11), note(n)
-        # few harmonics of a pulse wave so it does not alias
-        snd = sum(np.sin(np.pi * h * 0.25) / h * np.sin(2 * np.pi * f * h * x) for h in range(1, 12))
-        put(buf, i * 0.12, fade(snd * np.exp(-9 * x)), 0.7)
-    for i in range(4):
-        x, f = t(0.8), note(chords[i][0] - 12)
-        tri = sum((-1) ** k / (2 * k + 1) ** 2 * np.sin(2 * np.pi * f * (2 * k + 1) * x) for k in range(5))
-        put(buf, i * 0.96, fade(tri * np.exp(-2.5 * x), 0.004, 0.05), 0.7)
-    return buf
-
-
-def quest():
-    buf = np.zeros(int(RATE * 6))
-    for i, n in enumerate([62, 69, 74, 78, 81, 78, 74, 69, 59, 66, 71, 74, 78, 74, 71, 66]):
-        x, f = t(2.2), note(n)
-        snd = sum(a * np.sin(2 * np.pi * f * h * x) * np.exp(-d * x)
-                  for h, a, d in [(1, 1, 2.6), (2, 0.35, 4), (3, 0.18, 6), (5.4, 0.08, 14)])
-        put(buf, i * 0.375, fade(snd, 0.003, 0.05), 0.6)
-    return echo(buf, 0.28, 0.3)
-
-
 def sonar():
     buf = np.zeros(int(RATE * 3))
     x = t(1.8)
@@ -120,27 +94,7 @@ def typing():
     return buf
 
 
-def computer():
-    buf = np.zeros(int(RATE * 3.6))
-    at = 0.0
-    while at < 3.5:
-        length = rng.choice([0.05, 0.05, 0.09, 0.14])
-        x, f = t(length), note(rng.choice([72, 74, 77, 79, 84, 86, 89]))
-        put(buf, at, fade(np.sin(2 * np.pi * f * x) + 0.2 * np.sin(4 * np.pi * f * x), 0.004, 0.012), 0.6)
-        at += length + rng.choice([0.03, 0.03, 0.08, 0.2])
-    return echo(buf, 0.19, 0.2, 2)
-
-
-def clock():
-    buf = np.zeros(int(RATE * 4))
-    for i in range(8):
-        x, f = t(0.09), (2100 if i % 2 == 0 else 1600)
-        snd = noise(0.09, 1200, 4500) * np.exp(-150 * x) + 0.6 * np.sin(2 * np.pi * f * x) * np.exp(-60 * x)
-        put(buf, i * 0.5, fade(snd, 0.001), 1 if i % 2 == 0 else 0.8)
-    return buf
-
-
-SOUNDS = [bubbles, marimba, arcade, quest, sonar, typing, computer, clock]
+SOUNDS = [bubbles, marimba, sonar, typing]
 
 
 def main():

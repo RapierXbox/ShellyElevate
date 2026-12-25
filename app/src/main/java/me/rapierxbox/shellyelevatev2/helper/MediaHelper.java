@@ -374,7 +374,7 @@ public class MediaHelper {
 
     private MediaPlayer musicPlayer() {
         if (musicPlayer == null) {
-            musicPlayer = new MediaPlayer();
+            musicPlayer = AudioOutput.musicPlayer();
             musicPlayer.setOnPreparedListener(this::onMusicPrepared);
             musicPlayer.setOnCompletionListener(mp -> onMusicCompleted());
             musicPlayer.setOnErrorListener((mp, what, extra) -> {
@@ -485,7 +485,7 @@ public class MediaHelper {
         }
         announceDone = onDone;
         announcing = true;
-        MediaPlayer player = new MediaPlayer();
+        MediaPlayer player = AudioOutput.voicePlayer();
         announcePlayer = player;
         try {
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);

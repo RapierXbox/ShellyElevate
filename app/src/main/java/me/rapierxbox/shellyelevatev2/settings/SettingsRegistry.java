@@ -242,6 +242,9 @@ public final class SettingsRegistry {
                 .range(1, 10).unit("s").visibleIf(voiceOn, wakeOn));
         // a session the controller starts plays it too so it does not need the wake word
         add(m, bool(Constants.SP_VOICE_WAKE_SOUND_ENABLED, true, CATEGORY_VOICE, "Wake sound").visibleIf(voiceOn));
+        add(m, string(Constants.SP_VOICE_WAKE_SOUND_FILE, "", CATEGORY_VOICE, "Own wake sound")
+                .description("Plays instead of the tone for up to 5 seconds and the display listens after it")
+                .file("audio/*").visibleIf(voiceOn, eq(Constants.SP_VOICE_WAKE_SOUND_ENABLED, true)));
         add(m, integer(Constants.SP_VOICE_REPLY_VOLUME, 100, CATEGORY_VOICE, "Voice reply volume")
                 .range(0, 100).unit("%")
                 .visibleIf(voiceOn, eq(Constants.SP_AUDIO_OUTPUT, AudioOutput.OUTPUT_SPLIT)));
@@ -298,6 +301,9 @@ public final class SettingsRegistry {
 
         // media
         add(m, bool(Constants.SP_MEDIA_ENABLED, false, CATEGORY_MEDIA, "Media playback"));
+        add(m, integer(Constants.SP_AUDIO_BOOST, 0, CATEGORY_MEDIA, "Volume boost")
+                .description("Makes the display speaker louder than its full volume. High values can distort")
+                .range(0, AudioOutput.MAX_BOOST_DB).unit("dB"));
         // the default is what the app always did so nothing changes until a user picks another output
         add(m, new SettingDef.Builder(Constants.SP_AUDIO_OUTPUT, TYPE_ENUM, AudioOutput.OUTPUT_AUTO,
                 CATEGORY_MEDIA, "Audio output").options(Arrays.asList(
@@ -503,6 +509,7 @@ public final class SettingsRegistry {
                 if (value instanceof Number || value instanceof Boolean) return String.valueOf(value);
                 throw new IllegalArgumentException(def.key + ": expected a string");
             case TYPE_ENUM:
+                if (Constants.SP_VOICE_THINKING_SOUND_SOURCE.equals(def.key)) value = ThinkingSounds.replaceRemoved(value);
                 return enumValue(def, value);
             case TYPE_STRING_LIST:
                 return stringList(def, value);

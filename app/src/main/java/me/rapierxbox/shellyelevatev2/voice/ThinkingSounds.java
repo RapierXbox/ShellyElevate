@@ -39,12 +39,8 @@ public final class ThinkingSounds {
     static {
         add("bubbles", "Bubbles", R.raw.thinking_bubbles);
         add("marimba", "Marimba", R.raw.thinking_marimba);
-        add("arcade", "Arcade", R.raw.thinking_arcade);
-        add("quest", "Quest", R.raw.thinking_quest);
         add("sonar", "Sonar", R.raw.thinking_sonar);
         add("typing", "Typing", R.raw.thinking_typing);
-        add("computer", "Computer", R.raw.thinking_computer);
-        add("clock", "Clock", R.raw.thinking_clock);
         LABELS.put(SOURCE_SPEECH, "Spoken fillers");
         LABELS.put(SOURCE_FILE, "Uploaded file");
     }
@@ -62,8 +58,20 @@ public final class ThinkingSounds {
     }
 
     // the raw resource of a built in sound or null
-    static Integer builtIn(String source) {
+    public static Integer builtIn(String source) {
         return BUILT_IN.get(source);
+    }
+
+    // a sound that was removed becomes the default so old profiles still apply
+    private static final List<String> REMOVED = Arrays.asList("arcade", "quest", "computer", "clock");
+
+    public static Object replaceRemoved(Object source) {
+        return REMOVED.contains(source) ? DEFAULT : source;
+    }
+
+    public static void clearRemoved(SharedPreferences prefs) {
+        if (!REMOVED.contains(prefs.getString(SP_VOICE_THINKING_SOUND_SOURCE, DEFAULT))) return;
+        prefs.edit().putString(SP_VOICE_THINKING_SOUND_SOURCE, DEFAULT).apply();
     }
 
     // before there was a choice the uploaded file was the only sound so it stays selected

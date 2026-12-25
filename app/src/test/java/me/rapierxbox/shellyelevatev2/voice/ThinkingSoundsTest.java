@@ -18,6 +18,9 @@ import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import me.rapierxbox.shellyelevatev2.Constants;
+import me.rapierxbox.shellyelevatev2.settings.SettingsRegistry;
+
 public class ThinkingSoundsTest {
     @Rule public TemporaryFolder tmp = new TemporaryFolder();
 
@@ -41,6 +44,21 @@ public class ThinkingSoundsTest {
         assertNull(ThinkingSounds.builtIn(ThinkingSounds.SOURCE_FILE));
         assertNull(ThinkingSounds.builtIn(ThinkingSounds.SOURCE_SPEECH));
         assertTrue(ThinkingSounds.labels().containsKey(ThinkingSounds.DEFAULT));
+    }
+
+    @Test
+    public void aRemovedSoundBecomesTheDefault() {
+        assertEquals(ThinkingSounds.DEFAULT, ThinkingSounds.replaceRemoved("arcade"));
+        assertEquals("sonar", ThinkingSounds.replaceRemoved("sonar"));
+        assertEquals(ThinkingSounds.DEFAULT, SettingsRegistry.coerce(
+                SettingsRegistry.get(Constants.SP_VOICE_THINKING_SOUND_SOURCE), "quest"));
+    }
+
+    @Test
+    public void aWakeSoundPlaysForAFewSecondsAtMost() {
+        assertEquals(800, WakeSound.playTime(800));
+        assertEquals(WakeSound.MAX_MS, WakeSound.playTime(60_000));
+        assertEquals(WakeSound.MAX_MS, WakeSound.playTime(-1));
     }
 
     @Test

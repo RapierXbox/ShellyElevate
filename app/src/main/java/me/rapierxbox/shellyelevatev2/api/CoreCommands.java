@@ -35,6 +35,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 
@@ -104,6 +105,7 @@ public final class CoreCommands {
         ApiHub.registerCommand("app.update", CoreCommands::appUpdate);
         ApiHub.registerCommand("settings.file", CoreCommands::settingsFile);
         ApiHub.registerCommand("settings.file_read", CoreCommands::settingsFileRead);
+        ApiHub.registerCommand("sound.read", CoreCommands::soundRead);
     }
 
     private static JSONObject relaySet(JSONObject p) throws ApiHub.CommandException {
@@ -268,15 +270,31 @@ public final class CoreCommands {
         File file = SettingsRegistry.uploadFile(mApplicationContext, key);
         JSONObject out = new JSONObject().put("name", mSharedPreferences.getString(key, ""));
         if (!file.isFile() || file.length() > MAX_UPLOAD_BYTES) return out.put("data_b64", JSONObject.NULL);
-        try (FileInputStream in = new FileInputStream(file)) {
-            ByteArrayOutputStream data = new ByteArrayOutputStream((int) file.length());
-            byte[] buffer = new byte[16384];
-            int n;
-            while ((n = in.read(buffer)) > 0) data.write(buffer, 0, n);
-            return out.put("data_b64", Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP));
+        try (InputStream in = new FileInputStream(file)) {
+            return out.put("data_b64", base64(in));
         } catch (IOException e) {
             throw new ApiHub.CommandException("internal", e.getMessage());
         }
+    }
+
+    // a built in thinking sound so the controller can play a preview
+    private static JSONObject soundRead(JSONObject p) throws ApiHub.CommandException, JSONException {
+        String id = p.optString("id");
+        Integer res = ThinkingSounds.builtIn(id);
+        if (res == null) throw ApiHub.CommandException.invalid("no built in sound " + id);
+        try (InputStream in = mApplicationContext.getResources().openRawResource(res)) {
+            return new JSONObject().put("id", id).put("data_b64", base64(in));
+        } catch (IOException e) {
+            throw new ApiHub.CommandException("internal", e.getMessage());
+        }
+    }
+
+    private static String base64(InputStream in) throws IOException {
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        byte[] buffer = new byte[16384];
+        int n;
+        while ((n = in.read(buffer)) > 0) data.write(buffer, 0, n);
+        return Base64.encodeToString(data.toByteArray(), Base64.NO_WRAP);
     }
 
     private static JSONObject appUpdate(JSONObject p) throws ApiHub.CommandException, JSONException {

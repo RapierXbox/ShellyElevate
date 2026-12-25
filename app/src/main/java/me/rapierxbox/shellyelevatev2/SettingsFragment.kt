@@ -662,6 +662,9 @@ class SettingsFragment : Fragment() {
             getString(R.string.audio_output_split)))
         AdvancedSection.bind(b.voiceAdvancedHeader.root, b.voiceAdvanced)
         bindPage {
+            row(SP_AUDIO_BOOST, b.audioBoostLayout, b.audioBoostHint)
+            +SliderPref(b.audioBoost, SP_AUDIO_BOOST, 0, b.audioBoostValue,
+                { getString(R.string.decibels, it) })
             +SpinnerIdPref(b.audioOutput, SP_AUDIO_OUTPUT,
                 listOf(AudioOutput.OUTPUT_AUTO, AudioOutput.OUTPUT_BUILTIN, AudioOutput.OUTPUT_SPLIT),
                 AudioOutput.OUTPUT_AUTO)
@@ -702,6 +705,8 @@ class SettingsFragment : Fragment() {
             +SliderPref(b.voiceWakeSensitivity, SP_VOICE_WAKE_SENSITIVITY, 50, b.voiceWakeSensitivityValue)
             +SliderPref(b.voiceWakeCooldown, SP_VOICE_WAKE_COOLDOWN_SEC, 5, b.voiceWakeCooldownValue)
             +SwitchPref(b.voiceWakeSoundEnabled, SP_VOICE_WAKE_SOUND_ENABLED, true)
+            parent(b.voiceWakeSoundEnabled)
+            row(SP_VOICE_WAKE_SOUND_FILE, b.voiceWakeSoundFile)
 
             +SwitchPref(b.voiceThinkingSound, SP_VOICE_THINKING_SOUND, false)
             row(SP_VOICE_THINKING_SOUND, b.voiceThinkingSound)
@@ -747,6 +752,9 @@ class SettingsFragment : Fragment() {
         val thinkingFile = mSharedPreferences.getString(SP_VOICE_THINKING_SOUND_FILE, "").orEmpty()
         b.voiceThinkingFile.text = if (thinkingFile.isEmpty()) getString(R.string.voice_thinking_no_file)
             else getString(R.string.voice_thinking_file, thinkingFile)
+        val wakeFile = mSharedPreferences.getString(SP_VOICE_WAKE_SOUND_FILE, "").orEmpty()
+        b.voiceWakeSoundFile.text = if (wakeFile.isEmpty()) getString(R.string.voice_wake_no_file)
+            else getString(R.string.voice_thinking_file, wakeFile)
         val speechFile = mSharedPreferences.getString(SP_VOICE_THINKING_SPEECH_FILE, "").orEmpty()
         b.voiceThinkingSpeech.text = if (speechFile.isEmpty()) getString(R.string.voice_thinking_no_speech)
             else getString(R.string.voice_thinking_file, speechFile)

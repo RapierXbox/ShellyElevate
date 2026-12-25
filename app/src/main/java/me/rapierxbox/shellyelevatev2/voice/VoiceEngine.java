@@ -26,6 +26,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -94,6 +95,8 @@ public class VoiceEngine {
     private volatile long errorUntil = 0L;
     // the vad ignores capture until then so the wake tone does not count as the start of speech
     private volatile long wakeToneEndsAt = 0L;
+    // home assistant hears silence until then so a spoken wake sound does not become part of the command
+    private volatile long ownSoundEndsAt = 0L;
     // voice is on but the app may not record so nothing would ever be heard
     private volatile boolean micPermissionMissing = false;
     // main thread only. the dialog is shown once per switch on so a denial does not loop it
@@ -120,6 +123,7 @@ public class VoiceEngine {
     private final Handler mainHandler   = new Handler(Looper.getMainLooper());
     private final TonePlayer tonePlayer = new TonePlayer(scheduler);
     private final ThinkingSound thinkingSound = new ThinkingSound();
+    private final WakeSound wakeSound = new WakeSound();
     private final VoiceTimers timers = new VoiceTimers(this);
 
     private final AtomicBoolean audioStreaming  = new AtomicBoolean(false);
@@ -398,10 +402,24 @@ public class VoiceEngine {
         // returns, so the detector cannot re-trigger in the meantime.
         mainHandler.post(() -> mScreenSaverManager.stopScreenSaver());
         if (mSharedPreferences.getBoolean(SP_VOICE_WAKE_SOUND_ENABLED, true)) {
-            wakeToneEndsAt = SystemClock.elapsedRealtime() + WAKE_TONE_GUARD_MS;
-            tonePlayer.playWake();
+            startWakeSound(loadWakeSound());
         }
-        if (mode != Mode.OFF && state == State.IDLE) startSession(false, preRoll);
+        if (mode == Mode.OFF || state != State.IDLE || !startSession(false, preRoll)) endWakeSound();
+    }
+
+    // returns the length of the own wake sound or 0 when the tone plays
+    private int loadWakeSound() {
+        int ms = wakeSound.load();
+        long now = SystemClock.elapsedRealtime();
+        ownSoundEndsAt = ms > 0 ? now + ms + WakeSound.TAIL_MS : 0L;
+        wakeToneEndsAt = ms > 0 ? ownSoundEndsAt : now + WAKE_TONE_GUARD_MS;
+        return ms;
+    }
+
+    private void startWakeSound(int ms) {
+        if (ms > 0 && wakeSound.start(ms)) return;
+        ownSoundEndsAt = 0L;
+        tonePlayer.playWake();
     }
 
     // ---------------------------------------------------------------- transport callbacks
@@ -513,17 +531,25 @@ public class VoiceEngine {
         audioStreaming.set(true);
         scheduler.execute(() -> captureAndStream(session));
 
-        int maxSec = mSharedPreferences.getInt(SP_VOICE_ASSISTANT_MAX_RECORD_SECONDS, 10);
+        // the time of the own wake sound does not count as recording
+        long maxMs = mSharedPreferences.getInt(SP_VOICE_ASSISTANT_MAX_RECORD_SECONDS, 10) * 1_000L
+                + Math.max(0L, ownSoundEndsAt - SystemClock.elapsedRealtime());
         synchronized (this) {
             if (maxDurationFuture != null && !maxDurationFuture.isDone()) maxDurationFuture.cancel(false);
             maxDurationFuture = scheduler.schedule(() -> {
                 if (state == State.LISTENING) { Log.i(TAG, "max duration reached"); stopAudioCapture(); }
-            }, maxSec, TimeUnit.SECONDS);
+            }, maxMs, TimeUnit.MILLISECONDS);
         }
         return true;
     }
 
+    private void endWakeSound() {
+        ownSoundEndsAt = 0L;
+        wakeSound.release();
+    }
+
     private void onSessionEnded() {
+        endWakeSound();
         state = mode != Mode.OFF ? State.IDLE : State.DISABLED;
         broadcastState(state);
         mainHandler.postDelayed(() -> broadcastText(""), 3_000);
@@ -576,9 +602,12 @@ public class VoiceEngine {
         if (state != State.IDLE) throw new ApiHub.CommandException("busy", "voice session running");
         // the wake word tone tells the user the display listens again, for example after a question
         boolean tone = mSharedPreferences.getBoolean(SP_VOICE_WAKE_SOUND_ENABLED, true);
-        if (tone) wakeToneEndsAt = SystemClock.elapsedRealtime() + WAKE_TONE_GUARD_MS;
-        if (!startSession(true, null)) throw new ApiHub.CommandException("busy", "voice session not started");
-        if (tone) tonePlayer.playWake();
+        int soundMs = tone ? loadWakeSound() : 0;
+        if (!startSession(true, null)) {
+            endWakeSound();
+            throw new ApiHub.CommandException("busy", "voice session not started");
+        }
+        if (tone) startWakeSound(soundMs);
         // no other session starts until this one ended
         return sessionId.get();
     }
@@ -854,6 +883,7 @@ public class VoiceEngine {
                     catch (IllegalStateException e) { Log.d(TAG, "read interrupted"); break; }
 
                     if (read > 0) {
+                        if (SystemClock.elapsedRealtime() < ownSoundEndsAt) Arrays.fill(buf, 0, read, (byte) 0);
                         VoiceTransport t = transport;
                         if (t != null) t.sendAudio(buf, read);
 
@@ -958,7 +988,7 @@ public class VoiceEngine {
     // main thread. next runs after the url ended or failed
     private void playOne(String url, Runnable next) {
         releasePlayerOnly();
-        MediaPlayer player = new MediaPlayer();
+        MediaPlayer player = AudioOutput.voicePlayer();
         ttsPlayer = player;
         player.setAudioStreamType(AudioManager.STREAM_MUSIC);
         // stagefright retries an unreachable url for half a minute while the wake word stays off
@@ -1060,6 +1090,7 @@ public class VoiceEngine {
 
     private void shutdown() {
         stopAudioCapture();
+        endWakeSound();
         thinkingSound.stop();
         state = State.DISABLED;
         playbackPending = false;

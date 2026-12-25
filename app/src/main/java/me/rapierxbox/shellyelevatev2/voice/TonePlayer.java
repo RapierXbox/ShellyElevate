@@ -48,7 +48,7 @@ public class TonePlayer {
             try {
                 track = new AudioTrack(AudioManager.STREAM_MUSIC, SAMPLE_RATE,
                         AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                        buf.length * 2, AudioTrack.MODE_STATIC);
+                        buf.length * 2, AudioTrack.MODE_STATIC, AudioOutput.voiceSession());
                 AudioOutput.applyVoice(track);
                 track.write(buf, 0, buf.length);
                 track.play();

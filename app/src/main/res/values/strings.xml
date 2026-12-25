@@ -71,6 +71,9 @@
     <string name="wifi_ip_error_dns">Enter a valid DNS server address</string>
     <string name="brightness">Brightness</string>
     <string name="volume">Volume</string>
+    <string name="audio_boost">Volume boost</string>
+    <string name="audio_boost_hint">Makes the display speaker louder than its full volume. High values can distort</string>
+    <string name="decibels">+%1$d dB</string>
     <string name="audio_output">Audio output</string>
     <string name="audio_output_auto">Automatic</string>
     <string name="audio_output_builtin">Built-in speaker</string>
@@ -221,6 +224,7 @@
     <string name="voice_wake_model_status_error">The model could not be loaded</string>
     <string name="voice_wake_model_status_none">No wake word chosen</string>
     <string name="voice_wake_sound">Sound when listening starts</string>
+    <string name="voice_wake_no_file">The built-in tone plays. Upload or generate another one in the Shelly Elevate panel in Home Assistant under Settings</string>
     <string name="voice_wake_cooldown">Pause after a wake word</string>
     <string name="voice_wake_sensitivity">Sensitivity</string>
     <string name="speaker_id">Speaker recognition</string>
