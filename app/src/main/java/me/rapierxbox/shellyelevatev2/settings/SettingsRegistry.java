@@ -245,6 +245,9 @@ public final class SettingsRegistry {
         add(m, string(Constants.SP_VOICE_WAKE_SOUND_FILE, "", CATEGORY_VOICE, "Own wake sound")
                 .description("Plays instead of the tone for up to 5 seconds and the display listens after it")
                 .file("audio/*").visibleIf(voiceOn, eq(Constants.SP_VOICE_WAKE_SOUND_ENABLED, true)));
+        add(m, string(Constants.SP_VOICE_WAKE_SOUND_SET, "", CATEGORY_VOICE, "Random wake sounds")
+                .description("A zip of sounds and a random one plays on each wake instead of the single sound")
+                .file("application/zip,.zip").visibleIf(voiceOn, eq(Constants.SP_VOICE_WAKE_SOUND_ENABLED, true)));
         add(m, integer(Constants.SP_VOICE_REPLY_VOLUME, 100, CATEGORY_VOICE, "Voice reply volume")
                 .range(0, 100).unit("%")
                 .visibleIf(voiceOn, eq(Constants.SP_AUDIO_OUTPUT, AudioOutput.OUTPUT_SPLIT)));
