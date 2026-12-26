@@ -111,6 +111,7 @@ public final class Constants {
     public static final String SP_VOICE_WAKE_MODEL_NAME = "voiceWakeModelName";
     public static final String SP_VOICE_WAKE_SOUND_ENABLED = "voiceWakeSoundEnabled";
     public static final String SP_VOICE_WAKE_SOUND_FILE = "voiceWakeSoundFile"; // empty plays the built in tone
+    public static final String SP_VOICE_WAKE_SOUND_SET = "voiceWakeSoundSet"; // zip of sounds, a random one plays each wake
     public static final String SP_VOICE_WAKE_SENSITIVITY    = "voiceWakeSensitivity"; // 0..100 where 50 is the published model cutoff
     public static final String SP_VOICE_SCORE_BAR_ENABLED   = "voiceScoreBarEnabled";
     public static final String SP_VOICE_WAKE_COOLDOWN_SEC   = "voiceWakeCooldownSec";

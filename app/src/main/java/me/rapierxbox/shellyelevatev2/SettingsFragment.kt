@@ -707,6 +707,7 @@ class SettingsFragment : Fragment() {
             +SwitchPref(b.voiceWakeSoundEnabled, SP_VOICE_WAKE_SOUND_ENABLED, true)
             parent(b.voiceWakeSoundEnabled)
             row(SP_VOICE_WAKE_SOUND_FILE, b.voiceWakeSoundFile)
+            row(SP_VOICE_WAKE_SOUND_SET, b.voiceWakeSoundSet)
 
             +SwitchPref(b.voiceThinkingSound, SP_VOICE_THINKING_SOUND, false)
             row(SP_VOICE_THINKING_SOUND, b.voiceThinkingSound)
@@ -755,6 +756,9 @@ class SettingsFragment : Fragment() {
         val wakeFile = mSharedPreferences.getString(SP_VOICE_WAKE_SOUND_FILE, "").orEmpty()
         b.voiceWakeSoundFile.text = if (wakeFile.isEmpty()) getString(R.string.voice_wake_no_file)
             else getString(R.string.voice_thinking_file, wakeFile)
+        val wakeSet = mSharedPreferences.getString(SP_VOICE_WAKE_SOUND_SET, "").orEmpty()
+        b.voiceWakeSoundSet.text = if (wakeSet.isEmpty()) getString(R.string.voice_wake_no_set)
+            else getString(R.string.voice_thinking_file, wakeSet)
         val speechFile = mSharedPreferences.getString(SP_VOICE_THINKING_SPEECH_FILE, "").orEmpty()
         b.voiceThinkingSpeech.text = if (speechFile.isEmpty()) getString(R.string.voice_thinking_no_speech)
             else getString(R.string.voice_thinking_file, speechFile)
