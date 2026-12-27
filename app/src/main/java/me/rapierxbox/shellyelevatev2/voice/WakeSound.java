@@ -67,7 +67,8 @@ final class WakeSound {
                     lastSound = clips.get(random.nextInt(clips.size()));
                     return lastSound;
                 }
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
+                // a broken set must not leave the wake word dead, so fall back to the tone
                 Log.w(TAG, "could not unpack the wake sounds: " + e.getMessage());
             }
         }
