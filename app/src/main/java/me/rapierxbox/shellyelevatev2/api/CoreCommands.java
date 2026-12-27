@@ -6,6 +6,8 @@ import static me.rapierxbox.shellyelevatev2.Constants.INTENT_WEBVIEW_INJECT_JAVA
 import static me.rapierxbox.shellyelevatev2.Constants.INTENT_WEBVIEW_REFRESH;
 import static me.rapierxbox.shellyelevatev2.Constants.SP_AUTOMATIC_BRIGHTNESS;
 import static me.rapierxbox.shellyelevatev2.Constants.SP_BRIGHTNESS;
+import static me.rapierxbox.shellyelevatev2.Constants.SP_VOICE_WAKE_SOUND_FILE;
+import static me.rapierxbox.shellyelevatev2.Constants.SP_VOICE_WAKE_SOUND_SET;
 import static me.rapierxbox.shellyelevatev2.Constants.SP_WEBVIEW_URL;
 import static me.rapierxbox.shellyelevatev2.ShellyElevateApplication.mApplicationContext;
 import static me.rapierxbox.shellyelevatev2.ShellyElevateApplication.mDeviceHelper;
@@ -254,10 +256,20 @@ public final class CoreCommands {
             String given = p.optString("name").trim();
             name = given.isEmpty() ? "file" : given.substring(0, Math.min(64, given.length()));
         }
-        mSharedPreferences.edit().putString(key, name).apply();
+        // the single wake sound and the wake sound set are exclusive, so the last upload wins
+        String other = key.equals(SP_VOICE_WAKE_SOUND_SET) ? SP_VOICE_WAKE_SOUND_FILE
+                : key.equals(SP_VOICE_WAKE_SOUND_FILE) ? SP_VOICE_WAKE_SOUND_SET : null;
+        boolean clearOther = other != null && !name.isEmpty();
+        android.content.SharedPreferences.Editor editor = mSharedPreferences.edit().putString(key, name);
+        if (clearOther) editor.putString(other, "");
+        editor.apply();
+        if (clearOther) SettingsRegistry.uploadFile(mApplicationContext, other).delete();
         // a profile from before there was a choice brings only the file
         ThinkingSounds.keepUploadedFile(mSharedPreferences);
-        SettingsParser.dispatchChanges(new JSONObject().put(key, name));
+        JSONObject changes = new JSONObject().put(key, name);
+        // tell the controller the sibling was cleared so its cached settings do not keep the stale one
+        if (clearOther) changes.put(other, "");
+        SettingsParser.dispatchChanges(changes);
         LocalBroadcastManager.getInstance(mApplicationContext).sendBroadcast(new Intent(INTENT_SETTINGS_CHANGED));
         return new JSONObject().put("name", name);
     }

@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -101,10 +102,12 @@ public final class ThinkingSounds {
         byte[] buffer = new byte[16384];
         int count = 0;
         int total = 0;
-        try (ZipInputStream in = new ZipInputStream(new FileInputStream(zip))) {
+        // ISO-8859-1 so a Windows zip with umlauts in the names does not fail to open
+        try (ZipInputStream in = new ZipInputStream(new FileInputStream(zip), StandardCharsets.ISO_8859_1)) {
             ZipEntry entry;
             while (count < MAX_CLIPS && (entry = in.getNextEntry()) != null) {
-                if (entry.isDirectory()) continue;
+                // skip folders and the hidden ._ files a macOS zip carries
+                if (entry.isDirectory() || new File(entry.getName()).getName().startsWith(".")) continue;
                 // numbered names so a path inside the zip never matters
                 try (OutputStream out = new FileOutputStream(new File(folder, String.format(java.util.Locale.ROOT, "%02d", count++)))) {
                     total += copy(in, out, buffer, Math.min(MAX_CLIP_BYTES, MAX_TOTAL_BYTES - total));

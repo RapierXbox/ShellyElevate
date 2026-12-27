@@ -300,6 +300,11 @@
             style="@style/Settings.Hint"
             tools:text="yes.mp3" />
 
+        <TextView
+            android:id="@+id/voiceWakeSoundSet"
+            style="@style/Settings.Hint"
+            tools:text="wakesounds.zip" />
+
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/voiceThinkingSound"
             android:layout_width="match_parent"
