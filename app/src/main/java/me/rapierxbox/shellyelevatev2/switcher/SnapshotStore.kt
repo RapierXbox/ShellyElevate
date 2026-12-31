@@ -153,7 +153,11 @@ object SnapshotStore {
     private fun frontPackage(context: Context): String? {
         val host = MainActivity::class.java.name
         val own = ForegroundActivities.resumedClass
-        if (own != null) return if (own == host) context.packageName else null
+        if (own != null) {
+            // the clock screensaver hides the dashboard so it makes no preview
+            val clockShowing = (ForegroundActivities.resumedActivity() as? MainActivity)?.isClockShowing == true
+            return if (own == host && !clockShowing) context.packageName else null
+        }
         val top = ForegroundDetector.current(context)
         if (top != null) {
             val otherOwnUi = top.packageName == context.packageName && top.className != null && top.className != host
