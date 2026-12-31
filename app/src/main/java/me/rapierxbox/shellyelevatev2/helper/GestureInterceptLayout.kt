@@ -24,6 +24,10 @@ class GestureInterceptLayout @JvmOverloads constructor(
     // the cancel on a steal now walks the whole view tree so it reaches this view anyway
     var gestureTarget: (() -> View?)? = null
 
+    // off while the clock covers the module. the clock needs the whole gesture to tell a tap from a
+    // swipe and would take the cancel of a steal as a wake
+    var stealSwipes = true
+
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val deadZonePx = touchSlop * 0.5f
     private val stealMovePx = touchSlop * 1.5f
@@ -57,7 +61,7 @@ class GestureInterceptLayout @JvmOverloads constructor(
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) stolen = false
             return true
         }
-        if (action == MotionEvent.ACTION_MOVE && shouldStealGesture(ev)) {
+        if (action == MotionEvent.ACTION_MOVE && stealSwipes && shouldStealGesture(ev)) {
             stolen = true
             cancelChildren(ev)
             return true

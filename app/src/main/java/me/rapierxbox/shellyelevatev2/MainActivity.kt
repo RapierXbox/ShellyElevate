@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -56,6 +57,7 @@ import me.rapierxbox.shellyelevatev2.helper.GestureInterceptLayout
 import me.rapierxbox.shellyelevatev2.helper.ServiceHelper
 import me.rapierxbox.shellyelevatev2.helper.WebViewUpdater
 import me.rapierxbox.shellyelevatev2.helper.touch.TouchCalibrator
+import me.rapierxbox.shellyelevatev2.screensavers.ClockFace
 import me.rapierxbox.shellyelevatev2.voice.VoiceEngine
 import java.io.File
 
@@ -71,6 +73,11 @@ class MainActivity : ComponentActivity(), DisplayHost {
     private var contentModuleId: String? = null
 
     override val activity: ComponentActivity get() = this
+
+    // the clock screensaver while it covers the module. read off the main thread by the switcher previews
+    @Volatile
+    private var clock: ClockFace? = null
+    val isClockShowing: Boolean get() = clock != null
 
     private var webviewUpdatePromptShown = false
     private var webviewUpdateOutcomeChecked = false
@@ -195,7 +202,8 @@ class MainActivity : ComponentActivity(), DisplayHost {
         // back never leaves the kiosk. finishing the host would uncover whatever app is below
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                content?.onBackPressed()
+                // the page below the clock must not navigate unseen
+                if (isClockShowing) mScreenSaverManager.stopScreenSaver() else content?.onBackPressed()
             }
         })
 
@@ -229,6 +237,7 @@ class MainActivity : ComponentActivity(), DisplayHost {
     override fun onDestroy() {
         unregisterBroadcastReceivers()
         dismissDialogs()
+        hideClock()
         releaseContent()
         super.onDestroy()
     }
@@ -258,6 +267,39 @@ class MainActivity : ComponentActivity(), DisplayHost {
             Log.w(TAG, "display content destroy failed: ${e.message}")
         }
         binding.moduleContainer.removeAllViews()
+    }
+
+    // clock screensaver
+
+    // covers the module without stopping this activity. false when the clock needs its own activity
+    // because the module relies on that or a dialog would stay above a clock in this window
+    fun showClock(showDate: Boolean): Boolean {
+        if (content?.staysLiveUnderClock != true || !hasWindowFocus()) return false
+        hideClock()
+        // the root feeds the swipe helper. waking waits for the finger to lift so swipes still work
+        val face = ClockFace(this, layoutInflater, showDate) { event -> mScreenSaverManager.onTouchEvent(event) }
+        // above the voice bubble which is a raised card
+        face.view.elevation = CLOCK_ELEVATION_DP * resources.displayMetrics.density
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(binding.root.windowToken, 0)
+        (binding.root as GestureInterceptLayout).apply {
+            stealSwipes = false
+            addView(face.view, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        clock = face
+        Log.i(TAG, "clock shown over the live display module")
+        return true
+    }
+
+    fun hideClock() {
+        val face = clock ?: return
+        clock = null
+        face.release()
+        (binding.root as GestureInterceptLayout).apply {
+            removeView(face.view)
+            stealSwipes = true
+        }
     }
 
     override fun openSettings() = startSettingsActivity()
@@ -559,6 +601,8 @@ class MainActivity : ComponentActivity(), DisplayHost {
 
     companion object {
         private const val TAG = "MainActivity"
+
+        private const val CLOCK_ELEVATION_DP = 8f
 
         private const val SETTINGS_TAP_COUNT = 10
         private const val SETTINGS_TAP_TIMEOUT_MS = 2000L

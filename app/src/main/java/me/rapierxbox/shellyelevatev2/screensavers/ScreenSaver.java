@@ -19,6 +19,11 @@ public abstract class ScreenSaver {
     // posts the broadcast from the main looper so a saver started from a background
     // thread returns immediately instead of blocking on synchronous receiver dispatch
     protected static void sendOnMainThread(Context context, String action) {
-        MAIN_HANDLER.post(() -> LocalBroadcastManager.getInstance(context).sendBroadcast(new Intent(action)));
+        runOnMainThread(() -> LocalBroadcastManager.getInstance(context).sendBroadcast(new Intent(action)));
+    }
+
+    // always posts so calls keep their order
+    protected static void runOnMainThread(Runnable action) {
+        MAIN_HANDLER.post(action);
     }
 }

@@ -129,6 +129,9 @@ class WebViewContent(private val host: DisplayHost) : DisplayContent {
     override val view: View get() = webView
     override val gestureTarget: View get() = webView
 
+    // a stopped webview loses its home assistant connection and the page reloads on wake
+    override val staysLiveUnderClock: Boolean get() = true
+
     private var initialLoadDone = false
     private var initialLoadJob: Job? = null
     private var retryJob: Job? = null
@@ -556,6 +559,8 @@ class WebViewContent(private val host: DisplayHost) : DisplayContent {
 
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun configureWebView(target: WebView) {
+        // chrome://inspect for debug builds
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         applyWebSettings(target.settings)
 
         target.apply {

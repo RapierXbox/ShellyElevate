@@ -48,6 +48,10 @@ interface DisplayContent {
     // receives a cancel when GestureInterceptLayout steals a multi finger swipe
     val gestureTarget: View? get() = null
 
+    // true when a clock screensaver may cover this content inside the host so it keeps running
+    // content that waits for the host to resume after the screensaver leaves this off
+    val staysLiveUnderClock: Boolean get() = false
+
     fun onResume() {}
     fun onStop() {}
     fun onDestroy() {}
